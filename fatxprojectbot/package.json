@@ -1,0 +1,32 @@
+{
+  "name": "fatxprojectbot",
+  "version": "1.0.5",
+  "description": "FATX - WhatsApp userbot berbasis Baileys",
+  "type": "module",
+  "main": "start.js",
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node index.js",
+    "check": "node scripts/auto-package.mjs --check-only",
+    "build:zip": "node scripts/auto-package.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@babel/generator": "^7.26.0",
+    "@babel/parser": "^7.26.0",
+    "@babel/traverse": "^7.26.0",
+    "@babel/types": "^7.26.0",
+    "@whiskeysockets/baileys": "latest",
+    "ffmpeg-static": "^5.2.0",
+    "javascript-obfuscator": "^4.1.1",
+    "jsqr": "^1.4.0",
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.33.0",
+    "tesseract.js": "^5.1.0",
+    "wa-sticker-formatter": "^4.4.4",
+    "webcrack": "latest"
+  }
+}

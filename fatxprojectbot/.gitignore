@@ -1,0 +1,12 @@
+node_modules
+session
+rvo
+data/*.json
+data/.*.json
+data/*.bak
+data/*.tmp
+*.log
+*.zip
+cookies.txt
+data/cookies.txt
+bin

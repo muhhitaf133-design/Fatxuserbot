@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>FATX • Flappy Bird</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(circle at top,#161f42,#080c1a 70%);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.stage{position:relative;height:min(96vh,calc(96vw*16/9));aspect-ratio:9/16;max-width:96vw}
+canvas{width:100%;height:100%;display:block;border-radius:16px;border:2px solid #2b3a67;box-shadow:0 16px 40px #0009,0 0 32px #7c3aed33}
+#pause{position:absolute;top:12px;right:12px;border:0;border-radius:10px;background:#0f172a99;color:#fff;padding:7px 11px;font-size:14px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+</style></head><body>
+<div class="stage">
+  <canvas id="c" width="360" height="640"></canvas>
+  <button id="pause" onclick="togglePause()">⏸</button>
+</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=360,H=640,GROUND=H-90,G=0.40,JUMP=-7.2,GAP=162,SPEED=2.55,BX=92,PW=54;
+let bird,pipes,score,best=0,state='ready',animT=0,pipeDist=0,overAt=0,paused=false,lastTs=0;
+try{best=+localStorage.getItem('fatx_flappy')||0}catch(e){}
+function reset(){bird={y:290,v:0,r:13};pipes=[];score=0;pipeDist=90;paused=false;document.getElementById('pause').textContent='⏸'}
+function togglePause(){
+  if(state!=='play')return;
+  paused=!paused;
+  document.getElementById('pause').textContent=paused?'▶':'⏸';
+}
+function flap(){
+  if(paused){togglePause();return}
+  if(state==='ready'){state='play';bird.v=JUMP}
+  else if(state==='play'){bird.v=JUMP}
+  else if(state==='over'&&Date.now()-overAt>380){reset();state='ready'}
+}
+addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();flap()}
+  if(e.key==='p'||e.key==='P')togglePause();
+});
+cv.addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+function die(){
+  if(state==='over')return;
+  state='over';overAt=Date.now();
+  if(score>best){best=score;try{localStorage.setItem('fatx_flappy',best)}catch(e){}}
+}
+function hitCircleRect(cx,cy,cr,rx,ry,rw,rh){
+  const nx=Math.max(rx,Math.min(cx,rx+rw)),ny=Math.max(ry,Math.min(cy,ry+rh));
+  const dx=cx-nx,dy=cy-ny;
+  return dx*dx+dy*dy<cr*cr;
+}
+function update(dt){
+  if(paused)return;
+  animT+=dt;
+  if(state==='ready'){bird.y=290+Math.sin(animT/12)*8;return}
+  if(state==='over'){
+    if(bird.y<GROUND-bird.r){bird.v+=G*dt;bird.y=Math.min(GROUND-bird.r,bird.y+bird.v*dt)}
+    return;
+  }
+  bird.v+=G*dt;bird.y+=bird.v*dt;
+  pipeDist+=SPEED*dt;
+  if(pipeDist>=228){
+    pipeDist=0;
+    const top=68+Math.random()*(GROUND-GAP-136);
+    pipes.push({x:W+12,top,done:false});
+  }
+  for(const p of pipes){
+    p.x-=SPEED*dt;
+    if(!p.done&&p.x+PW<BX){p.done=true;score++}
+    if(
+      hitCircleRect(BX,bird.y,bird.r,p.x,0,PW,p.top)||
+      hitCircleRect(BX,bird.y,bird.r,p.x-4,p.top-24,PW+8,24)||
+      hitCircleRect(BX,bird.y,bird.r,p.x,p.top+GAP,PW,GROUND-(p.top+GAP))||
+      hitCircleRect(BX,bird.y,bird.r,p.x-4,p.top+GAP,PW+8,24)
+    )die();
+  }
+  pipes=pipes.filter(p=>p.x>-74);
+  if(bird.y+bird.r>=GROUND){bird.y=GROUND-bird.r;die()}
+  if(bird.y-bird.r<0){bird.y=bird.r;bird.v=0}
+}
+function pipe(px,top){
+  x.fillStyle='#34d399';x.strokeStyle='#065f46';x.lineWidth=3;
+  x.fillRect(px,0,PW,top);x.strokeRect(px,0,PW,top);
+  x.fillRect(px-4,top-24,PW+8,24);x.strokeRect(px-4,top-24,PW+8,24);
+  const b=top+GAP;
+  x.fillRect(px,b,PW,GROUND-b);x.strokeRect(px,b,PW,GROUND-b);
+  x.fillRect(px-4,b,PW+8,24);x.strokeRect(px-4,b,PW+8,24);
+}
+function draw(){
+  const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#0ea5e9');sky.addColorStop(1,'#bae6fd');
+  x.fillStyle=sky;x.fillRect(0,0,W,H);
+  x.fillStyle='#ffffffbb';
+  for(let i=0;i<4;i++){
+    const cx=((i*140-animT*.3)%(W+120)+W+120)%(W+120)-60,cy=80+i*55;
+    x.beginPath();x.arc(cx,cy,24,0,Math.PI*2);x.arc(cx+24,cy+6,20,0,Math.PI*2);x.arc(cx-24,cy+6,18,0,Math.PI*2);x.fill();
+  }
+  pipes.forEach(p=>pipe(p.x,p.top));
+  x.fillStyle='#e2d694';x.fillRect(0,GROUND,W,H-GROUND);
+  x.fillStyle='#4ade80';x.fillRect(0,GROUND,W,14);
+  x.fillStyle='#cab96a';
+  const off=(state==='over'?0:animT*SPEED)%24;
+  for(let i=-1;i<W/24+2;i++)x.fillRect(i*24-off,GROUND+14,12,6);
+  x.save();x.translate(BX,bird.y);x.rotate(Math.max(-.5,Math.min(1.2,bird.v/10)));
+  x.fillStyle='#fbbf24';x.beginPath();x.arc(0,0,bird.r,0,Math.PI*2);x.fill();x.strokeStyle='#92400e';x.lineWidth=2;x.stroke();
+  x.fillStyle='#fff';x.beginPath();x.arc(5,-5,5,0,Math.PI*2);x.fill();x.fillStyle='#0f172a';x.beginPath();x.arc(7,-5,2.2,0,Math.PI*2);x.fill();
+  x.fillStyle='#f97316';x.beginPath();x.moveTo(9,1);x.lineTo(22,5);x.lineTo(9,9);x.closePath();x.fill();
+  x.fillStyle='#fef3c7';x.beginPath();x.ellipse(-4,3+Math.sin(animT/3)*3,8,4.5,0,0,Math.PI*2);x.fill();
+  x.restore();
+  x.textAlign='center';x.fillStyle='#fff';x.strokeStyle='#0f172a';x.lineWidth=5;
+  x.font='bold 52px system-ui';x.strokeText(score,W/2,88);x.fillText(score,W/2,88);
+  if(state==='ready'){
+    x.font='bold 24px system-ui';x.lineWidth=4;x.strokeText('Ketuk untuk terbang',W/2,380);x.fillText('Ketuk untuk terbang',W/2,380);
+    x.font='15px system-ui';x.lineWidth=3;x.strokeText('FATX • Flappy Bird',W/2,410);x.fillText('FATX • Flappy Bird',W/2,410);
+  }
+  if(paused){
+    x.fillStyle='#020617bb';x.fillRect(40,250,W-80,120);x.fillStyle='#fff';
+    x.font='bold 30px system-ui';x.fillText('JEDA',W/2,310);x.font='15px system-ui';x.fillText('Ketuk untuk lanjut',W/2,344);
+  }
+  if(state==='over'){
+    const medal=score>=40?'🏆 Platinum':score>=20?'🥇 Emas':score>=10?'🥈 Perak':score>=5?'🥉 Perunggu':'';
+    x.fillStyle='#020617cc';x.fillRect(36,215,W-72,215);x.fillStyle='#fff';
+    x.font='bold 32px system-ui';x.fillText('GAME OVER',W/2,265);
+    if(medal){x.font='bold 18px system-ui';x.fillStyle='#fde047';x.fillText(medal,W/2,298)}
+    x.fillStyle='#fff';x.font='20px system-ui';x.fillText('Skor: '+score+'   Terbaik: '+best,W/2,340);
+    x.font='15px system-ui';x.fillStyle='#cbd5e1';x.fillText('Ketuk untuk main lagi',W/2,390);
+  }
+}
+function loop(ts){
+  if(!lastTs)lastTs=ts;
+  const dt=Math.min(2.5,(ts-lastTs)/(1000/60));
+  lastTs=ts;
+  update(dt);draw();
+  requestAnimationFrame(loop);
+}
+reset();
+requestAnimationFrame(loop);
+</script></body></html>

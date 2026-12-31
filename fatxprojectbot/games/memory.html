@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>FATX • Memory Cards</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#161f42,#080c1a 70%);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h1{margin:4px 0 6px;font-size:26px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;color:transparent}
+.bar{display:flex;gap:10px;margin:4px 0 10px;font-size:13px;flex-wrap:wrap;justify-content:center;align-items:center}
+.pill{background:#16203d;border:1px solid #2b3a67;border-radius:10px;padding:7px 12px}
+button,select{border:1px solid #334155;border-radius:10px;background:#1e293b;color:#fff;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
+button.p{background:linear-gradient(135deg,#6366f1,#9333ea);border-color:transparent}
+#g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:min(92vw,380px);margin:8px 0}
+.k{aspect-ratio:1;perspective:700px;cursor:pointer}
+.in{position:relative;width:100%;height:100%;transition:transform .34s;transform-style:preserve-3d}
+.k.f .in{transform:rotateY(180deg)}
+.fa,.ba{position:absolute;inset:0;border-radius:12px;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;font-size:clamp(26px,9vw,42px)}
+.ba{background:linear-gradient(135deg,#1d2d5c,#312e81);border:1.5px solid #6366f188;font-size:24px;color:#a5b4fc;box-shadow:0 4px 12px #0004}
+.fa{background:#16203d;border:1.5px solid #3b82f688;transform:rotateY(180deg)}
+.k.m .fa{background:#064e3b;border-color:#10b981}
+#w{min-height:28px;font-size:16px;font-weight:700;color:#4ade80;margin:6px 0;text-align:center}
+</style></head><body>
+<h1>FATX • Memory</h1>
+<div class="bar">
+  <select id="sz" onchange="init()"><option value="8" selected>4×4 (16 Kartu)</option><option value="10">4×5 (20 Kartu)</option></select>
+  <button class="p" onclick="init()">Acak ulang</button>
+</div>
+<div class="bar">
+  <div class="pill">Langkah: <b id="m">0</b></div>
+  <div class="pill">Waktu: <b id="t">0</b>d</div>
+  <div class="pill">Terbaik: <b id="b">-</b></div>
+</div>
+<div id="g"></div>
+<div id="w"></div>
+<script>
+const E=['🍎','🚀','🎧','🐱','🌵','⚽','🍕','🎲','⚡','💎'];
+let cards,open,moves,lock,timer,flipTimer,sec,matched,pairs=8;
+function bestKey(){return 'fatx_memory_'+pairs}
+function getBest(){try{return +localStorage.getItem(bestKey())||null}catch(e){return null}}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function init(){
+  pairs=+document.getElementById('sz').value;
+  clearInterval(timer);timer=null;clearTimeout(flipTimer);flipTimer=null;
+  sec=0;moves=0;matched=0;open=[];lock=false;
+  const base=E.slice(0,pairs);
+  cards=shuffle([...base,...base]);
+  const g=document.getElementById('g');g.innerHTML='';
+  cards.forEach((e,i)=>{
+    const k=document.createElement('div');k.className='k';
+    k.innerHTML=`<div class="in"><div class="ba">✦</div><div class="fa">${e}</div></div>`;
+    k.onclick=()=>flip(i,k);g.appendChild(k);
+  });
+  document.getElementById('m').textContent=0;
+  document.getElementById('t').textContent=0;
+  document.getElementById('w').textContent='';
+  document.getElementById('b').textContent=getBest()||'-';
+}
+function flip(i,k){
+  if(lock||k.classList.contains('f')||k.classList.contains('m'))return;
+  if(!timer)timer=setInterval(()=>{document.getElementById('t').textContent=++sec},1000);
+  k.classList.add('f');open.push([i,k]);
+  if(open.length===2){
+    moves++;document.getElementById('m').textContent=moves;lock=true;
+    const[a,b]=open;
+    if(cards[a[0]]===cards[b[0]]){
+      a[1].classList.add('m');b[1].classList.add('m');open=[];lock=false;matched++;
+      if(matched===pairs){
+        clearInterval(timer);timer=null;
+        document.getElementById('w').textContent=`Selesai dalam ${moves} langkah (${sec} detik)! 🎉`;
+        const prev=getBest();
+        if(!prev||moves<prev){try{localStorage.setItem(bestKey(),moves)}catch(e){}document.getElementById('b').textContent=moves}
+      }
+    }else{
+      flipTimer=setTimeout(()=>{a[1].classList.remove('f');b[1].classList.remove('f');open=[];lock=false},650);
+    }
+  }
+}
+init();
+</script></body></html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>FATX • 2048</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#161f42,#080c1a 70%);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;touch-action:none;user-select:none;-webkit-user-select:none}
+h1{margin:4px 0 6px;font-size:28px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;color:transparent}
+.bar{display:flex;gap:8px;margin:4px 0 12px;align-items:center;flex-wrap:wrap;justify-content:center}
+.box{background:#16203d;border:1px solid #2b3a67;border-radius:12px;padding:6px 14px;text-align:center;font-size:11px;letter-spacing:.8px;color:#94a3b8;min-width:74px}
+.box b{display:block;font-size:20px;color:#fff;margin-top:1px}
+button{border:1px solid #334155;border-radius:10px;background:#1e293b;color:#fff;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
+button.p{background:linear-gradient(135deg,#6366f1,#9333ea);border-color:transparent}
+button:disabled{opacity:.45;cursor:default}
+#g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:10px;background:#16203d;border:1px solid #2b3a67;border-radius:16px;width:min(90vw,390px);height:min(90vw,390px);position:relative;box-shadow:0 16px 40px #0008,0 0 28px #7c3aed33}
+.t{border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(20px,6.5vw,34px);background:#24305a;color:#fff;transition:transform .08s}
+#msg{position:absolute;inset:0;border-radius:16px;background:#020617d9;backdrop-filter:blur(4px);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:26px;font-weight:800;z-index:5;text-align:center;padding:16px}
+.mbtns{display:flex;gap:10px}
+p{opacity:.7;font-size:13px;margin:10px 0 0;text-align:center}
+</style></head><body>
+<h1>FATX • 2048</h1>
+<div class="bar">
+  <div class="box">SKOR<b id="s">0</b></div>
+  <div class="box">TERBAIK<b id="b">0</b></div>
+  <button id="ubtn" onclick="undo()" disabled>Undo</button>
+  <button class="p" onclick="init()">Baru</button>
+</div>
+<div id="g"><div id="msg"></div></div>
+<p>Geser papan atau gunakan tombol panah / WASD</p>
+<script>
+const C={0:'#24305a',2:'#3b82f6',4:'#06b6d4',8:'#10b981',16:'#84cc16',32:'#eab308',64:'#f97316',128:'#ef4444',256:'#ec4899',512:'#d946ef',1024:'#8b5cf6',2048:'#f59e0b',4096:'#f43f5e',8192:'#14b8a6'};
+let g,score,best=0,won=false,hist=[],modalOpen=false;
+try{best=+localStorage.getItem('fatx_2048')||0}catch(e){}
+function init(){g=Array.from({length:4},()=>Array(4).fill(0));score=0;won=false;hist=[];modalOpen=false;add();add();draw()}
+function add(){const e=[];g.forEach((r,i)=>r.forEach((v,j)=>{if(!v)e.push([i,j])}));if(!e.length)return;const[i,j]=e[Math.random()*e.length|0];g[i][j]=Math.random()<.9?2:4}
+function slide(a){a=a.filter(Boolean);for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;score+=a[i];a.splice(i+1,1)}while(a.length<4)a.push(0);return a}
+const get=(d,k,i)=>d===0?[k,i]:d===1?[i,k]:d===2?[k,3-i]:[3-i,k];
+function move(d){
+  if(modalOpen)return;
+  const snap={g:g.map(r=>r.slice()),score,won};
+  const old=JSON.stringify(g);
+  for(let k=0;k<4;k++){
+    const line=[0,1,2,3].map(i=>{const[r,c]=get(d,k,i);return g[r][c]});
+    const out=slide(line);
+    out.forEach((v,i)=>{const[r,c]=get(d,k,i);g[r][c]=v});
+  }
+  if(JSON.stringify(g)!==old){hist.push(snap);if(hist.length>15)hist.shift();add();draw()}
+}
+function undo(){
+  if(!hist.length)return;
+  const h=hist.pop();g=h.g;score=h.score;won=h.won;modalOpen=false;draw();
+}
+function dead(){for(let i=0;i<4;i++)for(let j=0;j<4;j++){if(!g[i][j])return false;if(j<3&&g[i][j]===g[i][j+1])return false;if(i<3&&g[i][j]===g[i+1][j])return false}return true}
+function cont(){modalOpen=false;document.getElementById('msg').style.display='none'}
+function draw(){
+  const el=document.getElementById('g'),msg=document.getElementById('msg');
+  [...el.querySelectorAll('.t')].forEach(t=>t.remove());
+  g.flat().forEach(v=>{
+    const t=document.createElement('div');t.className='t';t.textContent=v||'';
+    t.style.background=C[v]||'#a855f7';
+    if(v>=1024)t.style.fontSize='clamp(15px,4.8vw,26px)';
+    el.insertBefore(t,msg);
+  });
+  if(score>best){best=score;try{localStorage.setItem('fatx_2048',best)}catch(e){}}
+  document.getElementById('s').textContent=score;
+  document.getElementById('b').textContent=best;
+  document.getElementById('ubtn').disabled=!hist.length;
+  if(dead()){
+    modalOpen=true;msg.style.display='flex';
+    msg.innerHTML='<div>Game Over</div><div style="font-size:15px;opacity:.8">Skor: '+score+'</div><div class="mbtns"><button onclick="undo()">Undo</button><button class="p" onclick="init()">Main lagi</button></div>';
+  }else if(!won&&g.flat().includes(2048)){
+    won=true;modalOpen=true;msg.style.display='flex';
+    msg.innerHTML='<div>Kamu Menang! 🎉</div><div class="mbtns"><button class="p" onclick="cont()">Lanjut</button><button onclick="init()">Baru</button></div>';
+  }else{modalOpen=false;msg.style.display='none'}
+}
+addEventListener('keydown',e=>{
+  const d={ArrowLeft:0,ArrowUp:1,ArrowRight:2,ArrowDown:3,a:0,w:1,d:2,s:3,A:0,W:1,D:2,S:3}[e.key];
+  if(d!==undefined){e.preventDefault();move(d)}
+});
+const board=document.getElementById('g');
+let p0=null;
+board.addEventListener('touchstart',e=>{if(!modalOpen)p0=e.touches[0]},{passive:true});
+board.addEventListener('touchend',e=>{
+  if(!p0||modalOpen)return;
+  const t=e.changedTouches[0],dx=t.clientX-p0.clientX,dy=t.clientY-p0.clientY;
+  p0=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
+  move(Math.abs(dx)>Math.abs(dy)?(dx>0?2:0):(dy>0?3:1));
+});
+init();
+</script></body></html>

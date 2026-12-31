@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>FATX • Tic Tac Toe</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#161f42,#080c1a 70%);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h1{margin:4px 0 8px;font-size:26px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;color:transparent}
+.row{display:flex;gap:8px;margin:4px 0 8px;flex-wrap:wrap;justify-content:center}
+button,select{border:1px solid #334155;border-radius:10px;background:#16203d;color:#fff;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
+button.on,button.p{background:linear-gradient(135deg,#6366f1,#9333ea);border-color:transparent}
+#b{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(88vw,350px);height:min(88vw,350px);margin:10px 0}
+.c{background:#16203d;border:1.5px solid #2b3a67;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:clamp(42px,15vw,76px);font-weight:800;cursor:pointer;transition:transform .08s,background .15s}
+.c:active{transform:scale(.96)}
+.c.x{color:#38bdf8;text-shadow:0 0 18px #38bdf844}
+.c.o{color:#f472b6;text-shadow:0 0 18px #f472b644}
+.c.w{background:#312e81;border-color:#a855f7}
+#st{min-height:26px;font-size:17px;font-weight:700;margin:4px 0}
+#sc{background:#111933cc;border:1px solid #26335e;border-radius:12px;padding:7px 14px;font-size:13px;gap:14px}
+</style></head><body>
+<h1>FATX • Tic Tac Toe</h1>
+<div class="row">
+  <button id="m1" class="on" onclick="mode(1)">Lawan Bot</button>
+  <button id="m2" onclick="mode(2)">2 Pemain</button>
+  <select id="diff" onchange="reset()"><option value="hard" selected>Bot Sulit</option><option value="easy">Bot Santai</option></select>
+</div>
+<div id="st"></div>
+<div id="b"></div>
+<div class="row" id="sc"></div>
+<button class="p" onclick="reset()" style="margin-top:6px">Main lagi</button>
+<script>
+let B,turn,over,vs=1,sc={X:0,O:0,S:0},botTimer=null;
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function win(b){for(const l of L)if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]])return l;return null}
+function mm(b,p,depth=0){
+  const w=win(b);
+  if(w)return b[w[0]]==='O'?10-depth:depth-10;
+  if(b.every(Boolean))return 0;
+  let best=p==='O'?-99:99;
+  for(let i=0;i<9;i++)if(!b[i]){
+    b[i]=p;const v=mm(b,p==='O'?'X':'O',depth+1);b[i]=null;
+    best=p==='O'?Math.max(best,v):Math.min(best,v);
+  }
+  return best;
+}
+function bot(){
+  if(over||turn!=='O')return;
+  const empty=B.map((v,i)=>v?null:i).filter(i=>i!==null);
+  if(!empty.length)return;
+  if(document.getElementById('diff').value==='easy'&&Math.random()<0.45){
+    play(empty[Math.random()*empty.length|0]);return;
+  }
+  let bestMoves=[],bv=-99;
+  for(const i of empty){
+    B[i]='O';const v=mm(B,'X',0);B[i]=null;
+    if(v>bv){bv=v;bestMoves=[i]}else if(v===bv)bestMoves.push(i);
+  }
+  play(bestMoves[Math.random()*bestMoves.length|0]);
+}
+function play(i){
+  if(over||B[i])return;
+  B[i]=turn;const w=win(B);
+  if(w){over=true;sc[turn]++;draw(w);st(turn+' menang! 🎉');return}
+  if(B.every(Boolean)){over=true;sc.S++;draw();st('Seri 🤝');return}
+  turn=turn==='X'?'O':'X';draw();
+  if(vs===1&&turn==='O'){st('Bot berpikir...');botTimer=setTimeout(bot,220)}
+  else st('Giliran '+turn);
+}
+function st(t){
+  document.getElementById('st').textContent=t;
+  document.getElementById('sc').innerHTML=`<span><b style="color:#38bdf8">X:</b> ${sc.X}</span><span><b style="color:#f472b6">O:</b> ${sc.O}</span><span>Seri: ${sc.S}</span>`;
+}
+function draw(w){
+  const el=document.getElementById('b');el.innerHTML='';
+  B.forEach((v,i)=>{
+    const d=document.createElement('div');
+    d.className='c '+(v||'').toLowerCase()+(w&&w.includes(i)?' w':'');
+    d.textContent=v||'';
+    d.onclick=()=>{if(vs===1&&turn==='O')return;play(i)};
+    el.appendChild(d);
+  });
+}
+function reset(){clearTimeout(botTimer);botTimer=null;B=Array(9).fill(null);turn='X';over=false;draw();st('Giliran X')}
+function mode(m){
+  vs=m;
+  document.getElementById('m1').className=m===1?'on':'';
+  document.getElementById('m2').className=m===2?'on':'';
+  document.getElementById('diff').disabled=m!==1;
+  sc={X:0,O:0,S:0};reset();
+}
+reset();
+</script></body></html>

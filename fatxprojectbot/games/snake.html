@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>FATX • Snake</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#161f42,#080c1a 70%);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h1{margin:4px 0 6px;font-size:24px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;color:transparent}
+.top{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;justify-content:center}
+.pill{background:#16203d;border:1px solid #2b3a67;border-radius:10px;padding:6px 12px;font-size:13px}
+button{border:1px solid #334155;border-radius:10px;background:#1e293b;color:#fff;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer}
+button.p{background:linear-gradient(135deg,#6366f1,#9333ea);border-color:transparent}
+canvas{width:min(92vw,400px);height:min(92vw,400px);background:#0f172a;border:2px solid #2b3a67;border-radius:14px;box-shadow:0 16px 40px #0008,0 0 28px #7c3aed33;touch-action:none}
+.pad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;margin:12px 0 2px}
+.pad button{height:54px;border-radius:14px;background:#16203d;border:1px solid #334155;color:#fff;font-size:20px}
+.pad button:active{background:#7c3aed}
+</style></head><body>
+<h1>FATX • Snake</h1>
+<div class="top">
+  <div class="pill">Skor: <b id="s">0</b> &nbsp;•&nbsp; Terbaik: <b id="b">0</b></div>
+  <button id="pbtn" onclick="togglePause()">Jeda</button>
+  <button class="p" onclick="init()">Baru</button>
+</div>
+<canvas id="c" width="420" height="420"></canvas>
+<div class="pad"><span></span><button data-d="u">▲</button><span></span><button data-d="l">◀</button><button data-d="d">▼</button><button data-d="r">▶</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),N=21,S=420/N;
+const V={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]};
+let snake,dir,queue,food,score,best=0,timer,over,paused,speed,overAt=0;
+try{best=+localStorage.getItem('fatx_snake')||0}catch(e){}
+document.getElementById('b').textContent=best;
+function rrect(ctx,rx,ry,rw,rh,rad){
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(rx,ry,rw,rh,rad);
+  else{
+    ctx.moveTo(rx+rad,ry);ctx.arcTo(rx+rw,ry,rx+rw,ry+rh,rad);
+    ctx.arcTo(rx+rw,ry+rh,rx,ry+rh,rad);ctx.arcTo(rx,ry+rh,rx,ry,rad);
+    ctx.arcTo(rx,ry,rx+rw,ry,rad);ctx.closePath();
+  }
+}
+function init(){
+  snake=[[10,10],[9,10],[8,10]];dir=V.r;queue=[];score=0;speed=130;over=false;paused=false;
+  place();document.getElementById('s').textContent=0;document.getElementById('pbtn').textContent='Jeda';
+  clearInterval(timer);timer=setInterval(tick,speed);draw();
+}
+function togglePause(){
+  if(over)return init();
+  paused=!paused;
+  document.getElementById('pbtn').textContent=paused?'Lanjut':'Jeda';
+  draw();
+}
+function place(){do{food=[Math.random()*N|0,Math.random()*N|0]}while(snake.some(s=>s[0]===food[0]&&s[1]===food[1]))}
+function turn(d){
+  if(over){if(Date.now()-overAt>450)init();return}
+  if(paused)togglePause();
+  const v=V[d],last=queue.length?queue[queue.length-1]:dir;
+  if((v[0]===last[0]&&v[1]===last[1])||(v[0]===-last[0]&&v[1]===-last[1]))return;
+  if(queue.length<2)queue.push(v);
+}
+function tick(){
+  if(paused||over)return;
+  if(queue.length)dir=queue.shift();
+  const h=[snake[0][0]+dir[0],snake[0][1]+dir[1]];
+  const ate=h[0]===food[0]&&h[1]===food[1];
+  const body=ate?snake:snake.slice(0,-1);
+  if(h[0]<0||h[1]<0||h[0]>=N||h[1]>=N||body.some(s=>s[0]===h[0]&&s[1]===h[1])){
+    over=true;overAt=Date.now();clearInterval(timer);
+    if(score>best){best=score;document.getElementById('b').textContent=best;try{localStorage.setItem('fatx_snake',best)}catch(e){}}
+    draw();return;
+  }
+  snake.unshift(h);
+  if(ate){score++;document.getElementById('s').textContent=score;place();if(speed>62){speed-=4;clearInterval(timer);timer=setInterval(tick,speed)}}
+  else snake.pop();
+  draw();
+}
+function draw(){
+  x.fillStyle='#0f172a';x.fillRect(0,0,420,420);
+  x.strokeStyle='#ffffff0a';x.lineWidth=1;
+  for(let i=0;i<=N;i++){x.beginPath();x.moveTo(i*S,0);x.lineTo(i*S,420);x.moveTo(0,i*S);x.lineTo(420,i*S);x.stroke()}
+  x.fillStyle='#fb7185';x.beginPath();x.arc(food[0]*S+S/2,food[1]*S+S/2,S/2-3,0,Math.PI*2);x.fill();
+  snake.forEach((s,i)=>{
+    x.fillStyle=i?`hsl(${175+i*3},85%,52%)`:'#ffffff';
+    rrect(x,s[0]*S+1.5,s[1]*S+1.5,S-3,S-3,6);x.fill();
+  });
+  if(paused&&!over){
+    x.fillStyle='#020617bb';x.fillRect(0,165,420,90);
+    x.fillStyle='#fff';x.textAlign='center';x.font='bold 28px system-ui';x.fillText('JEDA',210,218);
+  }
+  if(over){
+    x.fillStyle='#020617cc';x.fillRect(0,145,420,130);
+    x.fillStyle='#fff';x.textAlign='center';x.font='bold 32px system-ui';x.fillText('GAME OVER',210,196);
+    x.font='15px system-ui';x.fillStyle='#cbd5e1';x.fillText('Skor '+score+' • Tekan arah atau Baru untuk main lagi',210,236);
+  }
+}
+addEventListener('keydown',e=>{
+  const m={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r',w:'u',s:'d',a:'l',d:'r',W:'u',S:'d',A:'l',D:'r'}[e.key];
+  if(m){e.preventDefault();turn(m)}
+  if(e.code==='Space'||e.key==='p'||e.key==='P'){e.preventDefault();togglePause()}
+});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();turn(b.dataset.d)}));
+let t0=null;
+cv.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
+cv.addEventListener('touchend',e=>{
+  if(!t0)return;const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;t0=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<18){if(over&&Date.now()-overAt>450)init();return}
+  turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'));
+});
+init();
+</script></body></html>
