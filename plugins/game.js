@@ -12,6 +12,7 @@ import * as scores from '../lib/games/scores.js'
 import { render, rendererStatus, closeBrowser } from '../lib/games/renderer.js'
 import { getCachedPn, isLidJid, resolveToPn } from '../lib/phone.js'
 import { num } from '../lib/utils.js'
+import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from '../lib/wa.js'
 
 const htmlDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'games')
 const G = { category: 'Game' }
@@ -72,7 +73,142 @@ function buildCaption(s, lead) {
   return L.join('\n')
 }
 
-// Render gambar terbaru dan kirim. Bila Chromium & sharp gagal, kirim tampilan teks.
+const quickReply = (display_text, id) => ({
+  name: 'quick_reply',
+  buttonParamsJson: JSON.stringify({ display_text, id }),
+})
+
+const singleSelect = (title, sections) => ({
+  name: 'single_select',
+  buttonParamsJson: JSON.stringify({ title, sections }),
+})
+
+function gameFlowButtons(s, prefix) {
+  const id = s.def.id
+  if (s.game.isOver()) {
+    return [quickReply('🔁 Main Lagi', `${prefix}greset`), quickReply('🛑 Selesai', `${prefix}gstop`)]
+  }
+  if (id === 'snake') {
+    return [
+      quickReply('⬆️ Atas', `${prefix}atas`),
+      quickReply('⬇️ Bawah', `${prefix}bawah`),
+      quickReply('⬅️ Kiri', `${prefix}kiri`),
+      quickReply('➡️ Kanan', `${prefix}kanan`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  if (id === '2048') {
+    return [
+      quickReply('⬆️ Atas', `${prefix}atas`),
+      quickReply('⬇️ Bawah', `${prefix}bawah`),
+      quickReply('⬅️ Kiri', `${prefix}kiri`),
+      quickReply('➡️ Kanan', `${prefix}kanan`),
+      quickReply('↩️ Undo', `${prefix}undo`),
+    ]
+  }
+  if (id === 'flappy') {
+    return [
+      quickReply('🐦 Flap', `${prefix}flap f`),
+      quickReply('🐦 Flap 2x', `${prefix}flap ff`),
+      quickReply('⬇️ Jatuh', `${prefix}flap .`),
+      quickReply('🔁 Reset', `${prefix}greset`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  if (id === 'breakout') {
+    return [
+      quickReply('🚀 Luncur', `${prefix}luncur`),
+      quickReply('⬅️ Kiri', `${prefix}kiri`),
+      quickReply('➡️ Kanan', `${prefix}kanan`),
+      quickReply('🔁 Reset', `${prefix}greset`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  if (id === 'tictactoe') {
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      title: `Kotak ${i + 1}`,
+      description: `Isi posisi ${i + 1}`,
+      id: `${prefix}mv ${i + 1}`,
+    }))
+    return [
+      singleSelect('🎯 Pilih Kotak (1-9)', [{ title: 'Papan Tic Tac Toe', rows }]),
+      quickReply('🔁 Reset', `${prefix}greset`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  if (id === 'memory') {
+    const total = s.game.cards?.length || 16
+    const rows = Array.from({ length: total }, (_, i) => ({
+      title: `Kartu #${i + 1}`,
+      description: `Buka kartu nomor ${i + 1}`,
+      id: `${prefix}buka ${i + 1}`,
+    }))
+    return [
+      singleSelect(`🃏 Buka Kartu (1-${total})`, [{ title: 'Daftar Kartu', rows }]),
+      quickReply('🔁 Reset', `${prefix}greset`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  return [
+    quickReply('↩️ Undo', `${prefix}undo`),
+    quickReply('🔁 Reset', `${prefix}greset`),
+    quickReply('🛑 Stop', `${prefix}gstop`),
+  ]
+}
+
+async function sendFlow(c, { image, text, footer = 'FATX Game • Ketuk tombol untuk bermain', buttons, mentions = [] }) {
+  const sock = c.sock
+  if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
+  try {
+    let header = { hasMediaAttachment: false }
+    if (image) {
+      const media = await prepareWAMessageMedia({ image }, { upload: sock.waUploadToServer })
+      header = { hasMediaAttachment: true, imageMessage: media.imageMessage }
+    }
+    const msg = generateWAMessageFromContent(
+      c.jid,
+      {
+        viewOnceMessage: {
+          message: {
+            messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
+            interactiveMessage: proto.Message.InteractiveMessage.create({
+              body: proto.Message.InteractiveMessage.Body.create({ text }),
+              footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
+              header: proto.Message.InteractiveMessage.Header.create(header),
+              nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({ buttons }),
+              contextInfo: {
+                mentionedJid: mentions,
+                ...(c.m ? { stanzaId: c.m.key.id, participant: c.m.key.participant || c.m.key.remoteJid, quotedMessage: c.m.message } : {}),
+              },
+            }),
+          },
+        },
+      },
+      { userJid: sock.user?.id },
+    )
+    await sock.relayMessage(c.jid, msg.message, {
+      messageId: msg.key.id,
+      additionalNodes: [
+        {
+          tag: 'biz',
+          attrs: {},
+          content: [
+            {
+              tag: 'interactive',
+              attrs: { type: 'native_flow', v: '1' },
+              content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }],
+            },
+          ],
+        },
+      ],
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Render gambar terbaru dan kirim lewat nativeFlowMessage (dengan fallback gambar/teks biasa).
 async function present(c, s, lead, { help = false } = {}) {
   const prefix = c.prefix
   const view = s.game.view()
@@ -80,7 +216,13 @@ async function present(c, s, lead, { help = false } = {}) {
   const caption = loc(buildCaption(s, lead), prefix)
   const mentions = s.mentions().map((n) => mentionJidOf(n, c.meta))
   if (out.buffer) {
-    await c.send({ image: out.buffer, caption, mentions })
+    const sent = await sendFlow(c, {
+      image: out.buffer,
+      text: caption,
+      buttons: gameFlowButtons(s, prefix),
+      mentions,
+    })
+    if (!sent) await c.send({ image: out.buffer, caption, mentions })
   } else {
     await c.send({ text: `${caption}\n\n${s.game.text()}\n\n_Mode teks: gambar tidak bisa dibuat (${out.note || 'renderer tidak tersedia'}). Owner bisa cek dengan ${prefix}gcek._`, mentions })
   }
@@ -208,13 +350,22 @@ export default [
         return c.reply(`Game tidak ditemukan. Ketik ${c.prefix}game untuk melihat daftar.`)
       }
       const rows = GAME_IDS.map((id) => `• *${c.prefix}${GAMES[id].cmds[0]}* — ${GAMES[id].title} (${GAMES[id].desc})`)
-      return c.reply(
+      const body =
         `🎮 *GAME FATX*\n\n${rows.join('\n')}\n\n` +
-          `Game tampil sebagai *gambar* di chat dan dimainkan lewat perintah pesan.\n` +
-          `Kendali: *${c.prefix}mv* (langkah/pilih), *${c.prefix}atas ${c.prefix}bawah ${c.prefix}kiri ${c.prefix}kanan*, *${c.prefix}flap*, *${c.prefix}luncur*, *${c.prefix}buka*\n` +
-          `Sesi: *${c.prefix}greset* ulang • *${c.prefix}gskor* skor • *${c.prefix}gstop* selesai • *${c.prefix}gabung* gabung 2 pemain • *${c.prefix}gtop* rekor\n` +
-          `Versi lama (file HTML): *${c.prefix}gamehtml <nama>*`,
-      )
+        `Game tampil sebagai *gambar* dengan tombol ketuk langsung di chat.\n` +
+        `Sesi: *${c.prefix}greset* ulang • *${c.prefix}gskor* skor • *${c.prefix}gstop* selesai • *${c.prefix}gabung* gabung 2 pemain • *${c.prefix}gtop* rekor\n` +
+        `Versi lama (file HTML): *${c.prefix}gamehtml <nama>*`
+      const menuRows = GAME_IDS.map((id) => ({
+        title: GAMES[id].title,
+        description: `${GAMES[id].desc} (${c.prefix}${GAMES[id].cmds[0]})`,
+        id: `${c.prefix}${GAMES[id].cmds[0]}`,
+      }))
+      const sent = await sendFlow(c, {
+        text: body,
+        footer: 'Ketuk tombol di bawah untuk memilih game',
+        buttons: [singleSelect('🎮 Pilih Game', [{ title: 'Daftar Game FATX', rows: menuRows }])],
+      })
+      if (!sent) return c.reply(body)
     },
   },
   ...startCmds,
