@@ -8,7 +8,7 @@ import { getUserRole } from '../lib/access.js'
 import { BRAND } from '../lib/brand.js'
 import { fmtCoin, getAccount } from '../lib/economy.js'
 import { boldFont, clock, fmtBytes, greeting, log, runtime, smallCaps } from '../lib/utils.js'
-import { generateWAMessageFromContent, proto } from '../lib/wa.js'
+import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from '../lib/wa.js'
 import { getPortalUrl } from '../lib/webPortal.js'
 
 const ICON = {
@@ -106,10 +106,24 @@ const numberedMenus = () =>
 
 const modeLabel = (c) => ((c?.settings?.get?.('mode') ?? config.mode) === 'pribadi' ? 'Pribadi' : 'Global')
 
-async function sendMenuFlow(c, { text, footer, title, sections, extraButtons = [] }) {
+async function sendMenuFlow(c, { document, mimetype, fileName, fileLength, pageCount, jpegThumbnail, text, footer, title, sections, extraButtons = [] }) {
   const sock = c.sock
   if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
   try {
+    let header = { hasMediaAttachment: false }
+    if (document) {
+      if (!prepareWAMessageMedia) return false
+      const media = await prepareWAMessageMedia(
+        { document, mimetype: mimetype || 'application/pdf', fileName: fileName || 'FATXUSERBOT.pdf', ...(jpegThumbnail ? { jpegThumbnail } : {}) },
+        { upload: sock.waUploadToServer },
+      )
+      if (media?.documentMessage) {
+        if (fileLength) media.documentMessage.fileLength = fileLength
+        if (pageCount) media.documentMessage.pageCount = pageCount
+        if (jpegThumbnail) media.documentMessage.jpegThumbnail = jpegThumbnail
+        header = { hasMediaAttachment: true, documentMessage: media.documentMessage }
+      }
+    }
     const msg = generateWAMessageFromContent(
       c.jid,
       {
@@ -119,7 +133,7 @@ async function sendMenuFlow(c, { text, footer, title, sections, extraButtons = [
             interactiveMessage: proto.Message.InteractiveMessage.create({
               body: proto.Message.InteractiveMessage.Body.create({ text }),
               footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
-              header: proto.Message.InteractiveMessage.Header.create({ hasMediaAttachment: false }),
+              header: proto.Message.InteractiveMessage.Header.create(header),
               nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
                 buttons: [
                   {
@@ -203,43 +217,30 @@ export default [
       const body = overview(c, cats)
       const fullText = head + body
 
-      const now = new Date()
-      const tz = config.bot.timezone || 'Asia/Jakarta'
-      const clockStr = now.toLocaleTimeString('id-ID', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/\./g, ':')
-      const dateStr = now.toLocaleDateString('id-ID', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
-
       let img = null
-      if (config.menu.dashboard !== false) {
+      if (config.menu.dashboard) {
         try {
           img = await buildDashboard({
-            name: BRAND.bot + ' BOT',
-            developer: `${BRAND.dev}`,
+            name: 'FATXUSERBOT',
+            developer: `${BRAND.dev} <> ${BRAND.tgLink}`,
             version: config.bot.version,
             role: userRole,
             greeting: greeting(),
             user: c.pushName,
-            clock: clockStr,
-            date: dateStr,
+            time: new Date().toLocaleTimeString('id-ID', { timeZone: config.bot.timezone, hour: '2-digit', minute: '2-digit' }) + ' WITA',
             uptime: runtime(process.uptime()),
             prefix: prefixes.join(' '),
             mode: modeLabel(c),
-            total: `${total} fitur`,
+            total: `${total} perintah`,
             categories: `${cats.length} kategori`,
-            catCount: cats.length,
-            tip: `Main game langsung di chat: ${c.prefix}game`,
-            hint: `Tap ✦ BUKA MENU di pesan berikutnya, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}`,
           })
         } catch (e) {
           log('Dashboard gagal dibuat:', e.message)
         }
       }
 
-      if (img) {
-        await c.send({ image: img })
-      }
-
       const menuRows = cats.map(([cat, list], i) => ({
-        title: `${ICON[cat] || "📌"} ${cat}`,
+        title: `${ICON[cat] || '📌'} ${cat}`,
         description: `${list.length} fitur • ketik ${c.prefix}menu${i + 1}`,
         id: `${c.prefix}menu${i + 1}`,
       }))
@@ -249,16 +250,48 @@ export default [
         ? [{ name: 'cta_url', buttonParamsJson: JSON.stringify({ display_text: '🌐 BUKA WEB PORTAL', url: dashUrl, merchant_url: dashUrl }) }]
         : []
 
-      const flowSent = await sendMenuFlow(c, {
-        text: `📁 *Pilih kategori, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}*` + (dashUrl ? `\n🌐 *Web Portal:* ${dashUrl}` : ''),
-        footer: `${BRAND.bot} BOT • Premium WhatsApp Experience`,
-        title: "✦ BUKA MENU",
-        sections: [{ title: `Kategori Menu (${cats.length})`, rows: menuRows }],
-        extraButtons,
-      })
-
-      if (!flowSent) {
-        await c.reply(fullText)
+      // Gabungkan file visual 1 PB (1024 TB) dengan flow tombol interaktif dalam satu pesan
+      if (config.menu.visualFile !== false) {
+        const pdf = buildMenuPdf(`Total ${total} commands | ${cats.length} categories`)
+        const thumb = img
+          ? await import('sharp').then(({ default: sharp }) => sharp(img).resize(480, 270, { fit: 'cover' }).jpeg({ quality: 84 }).toBuffer()).catch(() => undefined)
+          : undefined
+        const flowSent = await sendMenuFlow(c, {
+          document: pdf,
+          mimetype: 'application/pdf',
+          fileName: 'FATXUSERBOT.pdf',
+          fileLength: ONE_PB_BYTES,
+          pageCount: 2026,
+          jpegThumbnail: thumb,
+          text: fullText,
+          footer: config.bot.footer,
+          title: '✦ BUKA MENU',
+          sections: [{ title: `Kategori Menu (${cats.length})`, rows: menuRows }],
+          extraButtons,
+        })
+        if (!flowSent) {
+          await c.send({
+            document: pdf,
+            mimetype: 'application/pdf',
+            fileName: 'FATXUSERBOT.pdf',
+            fileLength: ONE_PB_BYTES,
+            pageCount: 2026,
+            ...(thumb ? { jpegThumbnail: thumb } : {}),
+            caption: fullText,
+          })
+        }
+      } else {
+        const flowSent = await sendMenuFlow(c, {
+          text: fullText,
+          footer: config.bot.footer,
+          title: '✦ BUKA MENU',
+          sections: [{ title: `Kategori Menu (${cats.length})`, rows: menuRows }],
+          extraButtons,
+        })
+        if (!flowSent) {
+          if (img) await c.send({ image: img, caption: fullText })
+          else await c.reply(fullText)
+        }
       }
 
       if (config.menu.audio !== false) {
