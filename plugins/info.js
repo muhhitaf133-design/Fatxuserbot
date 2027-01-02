@@ -200,22 +200,31 @@ export default [
       const body = overview(c, cats)
       const fullText = head + body
 
+      const now = new Date()
+      const tz = config.bot.timezone || 'Asia/Jakarta'
+      const clockStr = now.toLocaleTimeString('id-ID', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/\./g, ':')
+      const dateStr = now.toLocaleDateString('id-ID', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
+
       let img = null
-      if (config.menu.dashboard) {
+      if (config.menu.dashboard !== false) {
         try {
           img = await buildDashboard({
-            name: 'FATXUSERBOT',
-            developer: `${BRAND.dev} <> ${BRAND.tgLink}`,
+            name: BRAND.bot + ' BOT',
+            developer: `${BRAND.dev}`,
             version: config.bot.version,
             role: userRole,
             greeting: greeting(),
             user: c.pushName,
-            time: new Date().toLocaleTimeString('id-ID', { timeZone: config.bot.timezone, hour: '2-digit', minute: '2-digit' }) + ' WITA',
+            clock: clockStr,
+            date: dateStr,
             uptime: runtime(process.uptime()),
             prefix: prefixes.join(' '),
             mode: modeLabel(c),
-            total: `${total} perintah`,
+            total: `${total} fitur`,
             categories: `${cats.length} kategori`,
+            catCount: cats.length,
+            tip: `Main game langsung di chat: ${c.prefix}game`,
+            hint: `Tap ✦ BUKA MENU di pesan berikutnya, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}`,
           })
         } catch (e) {
           log('Dashboard gagal dibuat:', e.message)
