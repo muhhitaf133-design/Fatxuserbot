@@ -8,6 +8,7 @@ import { getUserRole } from '../lib/access.js'
 import { BRAND } from '../lib/brand.js'
 import { fmtCoin, getAccount } from '../lib/economy.js'
 import { boldFont, clock, fmtBytes, greeting, log, runtime, smallCaps } from '../lib/utils.js'
+import { generateWAMessageFromContent, proto } from '../lib/wa.js'
 
 const ICON = {
   Info: 'ℹ️', 'Mata Uang': '🪙', Jadibot: '🤖', Downloader: '📥', Musik: '🎵', Sticker: '🎨', Media: '🎞️', AI: '🤖', Jualan: '🛒',
