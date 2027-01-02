@@ -83,6 +83,36 @@ const singleSelect = (title, sections) => ({
   buttonParamsJson: JSON.stringify({ title, sections }),
 })
 
+const sqName = (i) => 'abcdefgh'[i & 7] + (8 - (i >> 3))
+const CHESS_PIECE = { P: 'Pion', N: 'Kuda', B: 'Gajah', R: 'Benteng', Q: 'Menteri', K: 'Raja' }
+
+function chessMoveSections(s, prefix) {
+  const legal = s.game._debug?.legal?.()
+  const board = s.game._debug?.S?.b
+  if (!Array.isArray(legal) || !board) return []
+  const sorted = [...legal].sort((a, b) => {
+    const score = (m) => (board[m.to] ? 4 : 0) + (m.castle ? 3 : 0) + (m.promo ? 2 : 0)
+    return score(b) - score(a)
+  })
+  const byPiece = new Map()
+  let count = 0
+  for (const m of sorted) {
+    if (count >= 30) break
+    const p = String(board[m.from] || 'P').toUpperCase()
+    const label = CHESS_PIECE[p] || 'Bidak'
+    if (!byPiece.has(label)) byPiece.set(label, [])
+    const target = board[m.to] ? ` • Makan ${CHESS_PIECE[board[m.to].toUpperCase()] || 'bidak'}` : m.castle ? ' • Rokade' : ''
+    const promo = m.promo ? `=${m.promo}` : ''
+    byPiece.get(label).push({
+      title: `${sqName(m.from)} → ${sqName(m.to)}${promo}`,
+      description: `${label}${target}`,
+      id: `${prefix}mv ${sqName(m.from)}${sqName(m.to)}${m.promo ? m.promo.toLowerCase() : ''}`,
+    })
+    count++
+  }
+  return [...byPiece.entries()].map(([title, rows]) => ({ title, rows }))
+}
+
 function gameFlowButtons(s, prefix) {
   const id = s.def.id
   if (s.game.isOver()) {
@@ -125,26 +155,37 @@ function gameFlowButtons(s, prefix) {
     ]
   }
   if (id === 'tictactoe') {
-    const rows = Array.from({ length: 9 }, (_, i) => ({
-      title: `Kotak ${i + 1}`,
-      description: `Isi posisi ${i + 1}`,
-      id: `${prefix}mv ${i + 1}`,
+    const cells = s.game.emptyCells?.() || Array.from({ length: 9 }, (_, i) => i + 1)
+    const rows = cells.map((n) => ({
+      title: `Kotak ${n}`,
+      description: `Isi posisi ${n}`,
+      id: `${prefix}mv ${n}`,
     }))
     return [
-      singleSelect('🎯 Pilih Kotak (1-9)', [{ title: 'Papan Tic Tac Toe', rows }]),
+      ...(rows.length ? [singleSelect('🎯 ✦ PILIH KOTAK', [{ title: 'Kotak Kosong', rows }])] : []),
       quickReply('🔁 Reset', `${prefix}greset`),
       quickReply('🛑 Stop', `${prefix}gstop`),
     ]
   }
   if (id === 'memory') {
-    const total = s.game.cards?.length || 16
-    const rows = Array.from({ length: total }, (_, i) => ({
-      title: `Kartu #${i + 1}`,
-      description: `Buka kartu nomor ${i + 1}`,
-      id: `${prefix}buka ${i + 1}`,
+    const cards = s.game.closedCards?.() || Array.from({ length: s.game._debug?.cards?.().length || 16 }, (_, i) => i + 1)
+    const rows = cards.map((n) => ({
+      title: `Kartu #${n}`,
+      description: `Buka kartu nomor ${n}`,
+      id: `${prefix}buka ${n}`,
     }))
     return [
-      singleSelect(`🃏 Buka Kartu (1-${total})`, [{ title: 'Daftar Kartu', rows }]),
+      ...(rows.length ? [singleSelect('🃏 ✦ BUKA KARTU', [{ title: 'Kartu Tertutup', rows }])] : []),
+      quickReply('🔁 Reset', `${prefix}greset`),
+      quickReply('🛑 Stop', `${prefix}gstop`),
+    ]
+  }
+  if (id === 'chess') {
+    const sections = chessMoveSections(s, prefix)
+    return [
+      ...(sections.length ? [singleSelect('♟️ ✦ PILIH LANGKAH', sections)] : []),
+      quickReply('↩️ Undo', `${prefix}undo`),
+      quickReply('🔄 Putar', `${prefix}g putar`),
       quickReply('🔁 Reset', `${prefix}greset`),
       quickReply('🛑 Stop', `${prefix}gstop`),
     ]

@@ -231,24 +231,24 @@ export default [
         }
       }
 
-      // Gabungkan seluruh teks menu ke dalam satu kartu dokumen visual 1 PB (1024 TB)
-      if (config.menu.visualFile !== false) {
-        const pdf = buildMenuPdf(`Total ${total} commands | ${cats.length} categories`)
-        const thumb = img
-          ? await import('sharp').then(({ default: sharp }) => sharp(img).resize(480, 270, { fit: 'cover' }).jpeg({ quality: 84 }).toBuffer()).catch(() => undefined)
-          : undefined
-        await c.send({
-          document: pdf,
-          mimetype: 'application/pdf',
-          fileName: 'FATXUSERBOT.pdf',
-          fileLength: ONE_PB_BYTES,
-          pageCount: 2026,
-          ...(thumb ? { jpegThumbnail: thumb } : {}),
-          caption: fullText,
-        })
-      } else if (img) {
-        await c.send({ image: img, caption: fullText })
-      } else {
+      if (img) {
+        await c.send({ image: img })
+      }
+
+      const menuRows = cats.map(([cat, list], i) => ({
+        title: `${ICON[cat] || "📌"} ${cat}`,
+        description: `${list.length} fitur • ketik ${c.prefix}menu${i + 1}`,
+        id: `${c.prefix}menu${i + 1}`,
+      }))
+
+      const flowSent = await sendMenuFlow(c, {
+        text: `📁 *Pilih kategori, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}*`,
+        footer: `${BRAND.bot} BOT • Premium WhatsApp Experience`,
+        title: "✦ BUKA MENU",
+        sections: [{ title: `Kategori Menu (${cats.length})`, rows: menuRows }],
+      })
+
+      if (!flowSent) {
         await c.reply(fullText)
       }
 
