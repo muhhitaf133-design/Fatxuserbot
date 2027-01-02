@@ -89,7 +89,73 @@ const categoryMenus = () =>
     },
   }))
 
+const numberedMenus = () =>
+  Array.from({ length: 20 }, (_, i) => ({
+    cmd: [`menu${i + 1}`],
+    category: 'Info',
+    hidden: true,
+    desc: `Menu kategori #${i + 1}`,
+    run(c) {
+      const f = grouped()[i]
+      if (!f) return c.reply(`Kategori #${i + 1} tidak ditemukan. Ketik *${c.prefix}menu* untuk melihat daftar.`)
+      return c.reply(`${block(f, c.prefix)}\n\n↩️ Kembali: *${c.prefix}menu*`)
+    },
+  }))
+
 const modeLabel = (c) => ((c?.settings?.get?.('mode') ?? config.mode) === 'pribadi' ? 'Pribadi' : 'Global')
+
+async function sendMenuFlow(c, { text, footer, title, sections }) {
+  const sock = c.sock
+  if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
+  try {
+    const msg = generateWAMessageFromContent(
+      c.jid,
+      {
+        viewOnceMessage: {
+          message: {
+            messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
+            interactiveMessage: proto.Message.InteractiveMessage.create({
+              body: proto.Message.InteractiveMessage.Body.create({ text }),
+              footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
+              header: proto.Message.InteractiveMessage.Header.create({ hasMediaAttachment: false }),
+              nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+                buttons: [
+                  {
+                    name: 'single_select',
+                    buttonParamsJson: JSON.stringify({ title, sections }),
+                  },
+                ],
+              }),
+              contextInfo: c.m
+                ? { stanzaId: c.m.key.id, participant: c.m.key.participant || c.m.key.remoteJid, quotedMessage: c.m.message }
+                : {},
+            }),
+          },
+        },
+      },
+      { userJid: sock.user?.id },
+    )
+    await sock.relayMessage(c.jid, msg.message, {
+      messageId: msg.key.id,
+      additionalNodes: [
+        {
+          tag: 'biz',
+          attrs: {},
+          content: [
+            {
+              tag: 'interactive',
+              attrs: { type: 'native_flow', v: '1' },
+              content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }],
+            },
+          ],
+        },
+      ],
+    })
+    return true
+  } catch {
+    return false
+  }
+}
 
 function findMenuAudio() {
   for (const [f, mime, ptt] of [
@@ -106,6 +172,7 @@ function findMenuAudio() {
 
 export default [
   ...categoryMenus(),
+  ...numberedMenus(),
   {
     cmd: ['menu', 'help'],
     category: 'Info',
