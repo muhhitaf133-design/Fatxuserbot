@@ -12,7 +12,7 @@ import * as scores from '../lib/games/scores.js'
 import { render, rendererStatus, closeBrowser } from '../lib/games/renderer.js'
 import { getCachedPn, isLidJid, resolveToPn } from '../lib/phone.js'
 import { num } from '../lib/utils.js'
-import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from '../lib/wa.js'
+import { ctaUrl, quickReply, sendFlow, singleSelect } from '../lib/flow.js'
 import { getPortalInfo, getPortalUrl, setPortalUrl } from '../lib/webPortal.js'
 
 const htmlDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'games')
@@ -73,21 +73,6 @@ function buildCaption(s, lead) {
   L.push(g.isOver() ? '🔁 Main lagi: *.greset* • Selesai: *.gstop*' : `⌨️ ${HINT[s.def.id]}`)
   return L.join('\n')
 }
-
-const quickReply = (display_text, id) => ({
-  name: 'quick_reply',
-  buttonParamsJson: JSON.stringify({ display_text, id }),
-})
-
-const singleSelect = (title, sections) => ({
-  name: 'single_select',
-  buttonParamsJson: JSON.stringify({ title, sections }),
-})
-
-const ctaUrl = (display_text, url) => ({
-  name: 'cta_url',
-  buttonParamsJson: JSON.stringify({ display_text, url, merchant_url: url }),
-})
 
 const sqName = (i) => 'abcdefgh'[i & 7] + (8 - (i >> 3))
 const CHESS_PIECE = { P: 'Pion', N: 'Kuda', B: 'Gajah', R: 'Benteng', Q: 'Menteri', K: 'Raja' }
@@ -213,58 +198,6 @@ function gameFlowButtons(s, prefix) {
   ]
 }
 
-async function sendFlow(c, { image, text, footer = 'FATX Game • Ketuk tombol untuk bermain', buttons, mentions = [] }) {
-  const sock = c.sock
-  if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
-  try {
-    let header = { hasMediaAttachment: false }
-    if (image) {
-      const media = await prepareWAMessageMedia({ image }, { upload: sock.waUploadToServer })
-      header = { hasMediaAttachment: true, imageMessage: media.imageMessage }
-    }
-    const msg = generateWAMessageFromContent(
-      c.jid,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
-            interactiveMessage: proto.Message.InteractiveMessage.create({
-              body: proto.Message.InteractiveMessage.Body.create({ text }),
-              footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
-              header: proto.Message.InteractiveMessage.Header.create(header),
-              nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({ buttons }),
-              contextInfo: {
-                mentionedJid: mentions,
-                ...(c.m ? { stanzaId: c.m.key.id, participant: c.m.key.participant || c.m.key.remoteJid, quotedMessage: c.m.message } : {}),
-              },
-            }),
-          },
-        },
-      },
-      { userJid: sock.user?.id },
-    )
-    await sock.relayMessage(c.jid, msg.message, {
-      messageId: msg.key.id,
-      additionalNodes: [
-        {
-          tag: 'biz',
-          attrs: {},
-          content: [
-            {
-              tag: 'interactive',
-              attrs: { type: 'native_flow', v: '1' },
-              content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }],
-            },
-          ],
-        },
-      ],
-    })
-    return true
-  } catch {
-    return false
-  }
-}
-
 // Render gambar terbaru dan kirim lewat nativeFlowMessage (dengan fallback gambar/teks biasa).
 async function present(c, s, lead, { help = false } = {}) {
   const prefix = c.prefix
@@ -276,6 +209,7 @@ async function present(c, s, lead, { help = false } = {}) {
     const sent = await sendFlow(c, {
       image: out.buffer,
       text: caption,
+      footer: 'FATX Game • Ketuk tombol untuk bermain',
       buttons: gameFlowButtons(s, prefix),
       mentions,
     })

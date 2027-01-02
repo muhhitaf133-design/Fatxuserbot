@@ -1,9 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import config from '../config.js'
 import { loadPlugins } from '../lib/loader.js'
 import { jidNormalizedUser } from '../lib/wa.js'
 import { clearExpiredCaches } from '../lib/handler.js'
+import { quickReply, sendFlow, singleSelect } from '../lib/flow.js'
 import {
   backupDatabaseToGitHub,
   getGithubBackupStatus,
@@ -16,6 +19,8 @@ import { resolveToPn } from '../lib/phone.js'
 import { DEFAULT_SUBBOT_PREFIX } from '../lib/prefix.js'
 import { saveQrisPayment } from '../lib/qris.js'
 import { fmtBytes, num, parseOnOff, rmFiles, sleep } from '../lib/utils.js'
+
+const runExec = promisify(execFile)
 
 const O = { category: 'Owner', owner: true }
 
@@ -52,7 +57,7 @@ const toggles = {
 }
 
 // Perintah yang mengatur server/proses bot utama: tidak tersedia di jadibot (kecuali Developer).
-const MAIN_ONLY = new Set(['device', 'setmenu', 'resetmenu', 'setmenuaudio', 'setqris', 'heal', 'setgithub', 'backupdb', 'restoredb', 'dbstatus', 'reload', 'restart', 'shutdown'])
+const MAIN_ONLY = new Set(['device', 'setmenu', 'resetmenu', 'setmenuaudio', 'setqris', 'heal', 'setgithub', 'backupdb', 'restoredb', 'dbstatus', 'reload', 'update', 'restart', 'shutdown'])
 
 const plugins = [
   {
@@ -168,17 +173,42 @@ const plugins = [
   {
     ...O,
     cmd: ['settings', 'pengaturan'],
-    desc: 'Lihat semua pengaturan bot',
-    run(c) {
+    desc: 'Lihat & ubah pengaturan bot dengan tombol ketuk',
+    async run(c) {
       const s = c.settings.get
       const f = (v) => (v ? '✅' : '❌')
-      return c.reply(
+      const text =
         `⚙️ *Pengaturan ${config.bot.name}*\n\n` +
-          `🔑 Prefix: ${c.prefixes.join('  ')}\n🌐 Mode: ${s('mode')}\n📱 Perangkat: ${s('deviceProfile') || 'tablet'}\n` +
-          `${f(s('autoRead'))} Auto baca\n${f(s('autoTyping'))} Auto mengetik\n${f(s('alwaysOnline'))} Selalu online\n` +
-          `${f(s('antiCall'))} Anti telepon\n${f(s('antiCrash'))} Anti pesan crash\n${f(s('antiViewOnce'))} Salin sekali-lihat (tujuan: ${s('viewOnceTarget')})\n` +
-          `🚫 Diblokir bot: ${s('banned').length} nomor`,
-      )
+        `🔑 Prefix: ${c.prefixes.join('  ')}\n🌐 Mode: ${s('mode')}\n📱 Perangkat: ${s('deviceProfile') || 'tablet'}\n` +
+        `${f(s('autoRead'))} Auto baca\n${f(s('autoTyping'))} Auto mengetik\n${f(s('alwaysOnline'))} Selalu online\n` +
+        `${f(s('antiCall'))} Anti telepon\n${f(s('antiCrash'))} Anti pesan crash\n${f(s('antiViewOnce'))} Salin sekali-lihat (tujuan: ${s('viewOnceTarget')})\n` +
+        `🚫 Diblokir bot: ${s('banned').length} nomor`
+
+      const toggleRows = Object.entries(toggles).map(([cmd, [key, desc]]) => {
+        const cur = Boolean(s(key))
+        return {
+          title: `${cur ? '✅' : '❌'} ${desc.slice(0, 30)}`,
+          description: `Saat ini ${cur ? 'ON' : 'OFF'} • ketuk untuk ${cur ? 'matikan' : 'aktifkan'}`,
+          id: `${c.prefix}${cmd} ${cur ? 'off' : 'on'}`,
+        }
+      })
+      const modeRows = [
+        { title: '🌐 Mode PUBLIC', description: 'Owner + user/grup terdaftar bisa memakai bot', id: `${c.prefix}public` },
+        { title: '🔒 Mode SELF', description: 'Hanya akun bot & owner yang bisa memakai bot', id: `${c.prefix}self` },
+      ]
+
+      const sent = await sendFlow(c, {
+        text,
+        footer: 'Ketuk tombol di bawah untuk mengubah pengaturan',
+        buttons: [
+          singleSelect('⚙️ Ubah Pengaturan', [
+            { title: 'Toggle Fitur', rows: toggleRows },
+            { title: 'Mode Bot', rows: modeRows },
+          ]),
+          quickReply('🔄 Refresh', `${c.prefix}settings`),
+        ],
+      })
+      if (!sent) return c.reply(text)
     },
   },
 
@@ -492,6 +522,36 @@ const plugins = [
     async run(c) {
       const n = await loadPlugins()
       return c.reply(`✅ ${n} fitur dimuat ulang.`)
+    },
+  },
+  {
+    ...O,
+    cmd: ['update', 'gitpull', 'pullupdate'],
+    desc: 'Owner: tarik update terbaru dari GitHub lalu restart otomatis',
+    async run(c) {
+      await c.react('⏳')
+      try {
+        const beforePkg = fs.existsSync('package.json') ? fs.readFileSync('package.json', 'utf8') : ''
+        const { stdout, stderr } = await runExec('git', ['pull', '--ff-only'], { timeout: 60000 })
+        const out = String(stdout || stderr || '').trim()
+        if (/already up to date/i.test(out)) {
+          await c.react('✅')
+          return c.reply('✅ Bot sudah versi terbaru (*Already up to date*).')
+        }
+        const afterPkg = fs.existsSync('package.json') ? fs.readFileSync('package.json', 'utf8') : ''
+        let npmNote = ''
+        if (beforePkg !== afterPkg) {
+          await c.reply('📦 `package.json` berubah, memasang dependensi baru...')
+          await runExec('npm', ['install', '--omit=dev'], { timeout: 120000 })
+          npmNote = '\n📦 Dependensi diperbarui.'
+        }
+        await c.react('✅')
+        await c.reply(`✅ *Update berhasil ditarik!*\n\`\`\`\n${out.slice(0, 700)}\n\`\`\`${npmNote}\n\n♻️ Memulai ulang bot...`)
+        setTimeout(() => process.exit(2), 1200)
+      } catch (e) {
+        await c.react('❌')
+        return c.reply(`❌ Gagal update dari GitHub:\n${String(e.stderr || e.message || e).slice(0, 400)}`)
+      }
     },
   },
   {

@@ -4,12 +4,14 @@ import path from 'node:path'
 import config from '../config.js'
 import { allPlugins } from '../lib/loader.js'
 import { buildDashboard } from '../lib/dashboard.js'
-import { getUserRole } from '../lib/access.js'
+import { getUserRole, listRegisteredUsers } from '../lib/access.js'
 import { BRAND } from '../lib/brand.js'
 import { fmtCoin, getAccount } from '../lib/economy.js'
+import { ctaUrl, quickReply, sendFlow, singleSelect } from '../lib/flow.js'
+import * as gameSessions from '../lib/games/session.js'
+import { buildStatusCard } from '../lib/statusCard.js'
 import { boldFont, clock, fmtBytes, greeting, log, runtime, smallCaps } from '../lib/utils.js'
-import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from '../lib/wa.js'
-import { getPortalUrl } from '../lib/webPortal.js'
+import { getPortalInfo, getPortalUrl } from '../lib/webPortal.js'
 
 const ICON = {
   Info: 'ℹ️', 'Mata Uang': '🪙', Jadibot: '🤖', Downloader: '📥', Musik: '🎵', Sticker: '🎨', Media: '🎞️', AI: '🤖', Jualan: '🛒',
@@ -106,73 +108,11 @@ const numberedMenus = () =>
 
 const modeLabel = (c) => ((c?.settings?.get?.('mode') ?? config.mode) === 'pribadi' ? 'Pribadi' : 'Global')
 
-async function sendMenuFlow(c, { document, mimetype, fileName, fileLength, pageCount, jpegThumbnail, text, footer, title, sections, extraButtons = [] }) {
-  const sock = c.sock
-  if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
-  try {
-    let header = { hasMediaAttachment: false }
-    if (document) {
-      if (!prepareWAMessageMedia) return false
-      const media = await prepareWAMessageMedia(
-        { document, mimetype: mimetype || 'application/pdf', fileName: fileName || 'FATXUSERBOT.pdf', ...(jpegThumbnail ? { jpegThumbnail } : {}) },
-        { upload: sock.waUploadToServer },
-      )
-      if (media?.documentMessage) {
-        if (fileLength) media.documentMessage.fileLength = fileLength
-        if (pageCount) media.documentMessage.pageCount = pageCount
-        if (jpegThumbnail) media.documentMessage.jpegThumbnail = jpegThumbnail
-        header = { hasMediaAttachment: true, documentMessage: media.documentMessage }
-      }
-    }
-    const msg = generateWAMessageFromContent(
-      c.jid,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
-            interactiveMessage: proto.Message.InteractiveMessage.create({
-              body: proto.Message.InteractiveMessage.Body.create({ text }),
-              footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
-              header: proto.Message.InteractiveMessage.Header.create(header),
-              nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-                buttons: [
-                  {
-                    name: 'single_select',
-                    buttonParamsJson: JSON.stringify({ title, sections }),
-                  },
-                  ...extraButtons,
-                ],
-              }),
-              contextInfo: c.m
-                ? { stanzaId: c.m.key.id, participant: c.m.key.participant || c.m.key.remoteJid, quotedMessage: c.m.message }
-                : {},
-            }),
-          },
-        },
-      },
-      { userJid: sock.user?.id },
-    )
-    await sock.relayMessage(c.jid, msg.message, {
-      messageId: msg.key.id,
-      additionalNodes: [
-        {
-          tag: 'biz',
-          attrs: {},
-          content: [
-            {
-              tag: 'interactive',
-              attrs: { type: 'native_flow', v: '1' },
-              content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }],
-            },
-          ],
-        },
-      ],
-    })
-    return true
-  } catch {
-    return false
-  }
-}
+const sendMenuFlow = (c, { title, sections, extraButtons = [], ...rest }) =>
+  sendFlow(c, {
+    ...rest,
+    buttons: [singleSelect(title, sections), ...extraButtons],
+  })
 
 function findMenuAudio() {
   for (const [f, mime, ptt] of [
@@ -246,9 +186,7 @@ export default [
       }))
 
       const dashUrl = getPortalUrl('', { tab: 'dash' })
-      const extraButtons = dashUrl
-        ? [{ name: 'cta_url', buttonParamsJson: JSON.stringify({ display_text: '🌐 BUKA WEB PORTAL', url: dashUrl, merchant_url: dashUrl }) }]
-        : []
+      const extraButtons = dashUrl ? [ctaUrl('🌐 BUKA WEB PORTAL', dashUrl)] : []
 
       // Gabungkan file visual 1 PB (1024 TB) dengan flow tombol interaktif dalam satu pesan
       if (config.menu.visualFile !== false) {
@@ -361,18 +299,87 @@ export default [
   {
     cmd: ['botinfo', 'info', 'status'],
     category: 'Info',
-    desc: 'Informasi bot dan server',
+    desc: 'Kartu status visual bot, server, dan detail eksekusi',
     async run(c) {
+      const t0 = Date.now()
       const mem = process.memoryUsage()
+      const totalRam = os.totalmem()
+      const usedRam = totalRam - os.freemem()
+      const cpus = os.cpus() || []
+      const cpuLabel = cpus[0]?.model ? `${cpus[0].model.trim()} (${cpus.length} core)` : `${cpus.length || 1} core`
+      const load = os.loadavg().map((n) => n.toFixed(2)).join(' / ')
+      const portal = getPortalInfo()
+      const regCount = listRegisteredUsers().length
+      const pluginCount = allPlugins().filter((p) => !p.hidden).length
+      const modeText = modeLabel(c)
+      const tz = config.bot.timezone || 'Asia/Makassar'
+      const nowTime = new Date().toLocaleTimeString('id-ID', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).replace('.', ':')
+      const execMs = `${Math.max(1, Date.now() - t0)} ms`
+
+      const caption =
+        `📊 *${BRAND.bot} STATUS* • v${config.bot.version}\n` +
+        `⏱️ Uptime: *${runtime(process.uptime())}* • 🌐 Mode: *${modeText}*\n` +
+        `📦 Fitur: *${pluginCount}* • 👥 User: *${regCount}* • 🎮 Game: *${gameSessions.count()}*\n` +
+        `🧠 RAM Bot: *${fmtBytes(mem.rss)}* • Server: *${fmtBytes(usedRam)} / ${fmtBytes(totalRam)}*`
+
+      let cardBuf = null
+      try {
+        cardBuf = await buildStatusCard({
+          brand: BRAND.bot,
+          title: `${BRAND.bot} Status`,
+          prefix: c.prefixes.join(' '),
+          features: `${pluginCount} plugin`,
+          users: String(regCount),
+          gameSessions: `${gameSessions.count()} aktif`,
+          uptime: runtime(process.uptime()),
+          mode: modeText,
+          node: process.version,
+          os: `${os.type()} ${os.release()} (${os.arch()})`,
+          cpu: cpuLabel,
+          load,
+          ramServer: `${fmtBytes(usedRam)} / ${fmtBytes(totalRam)}`,
+          ramBot: fmtBytes(mem.rss),
+          portal: portal.url ? 'Aktif (siap tap)' : portal.listening ? `Port ${portal.port}` : 'Standby',
+          command: `${c.prefix}${c.command}`,
+          category: 'Info',
+          requester: c.pushName || 'User',
+          chatType: c.isGroup ? 'Grup' : 'Pribadi',
+          execMs,
+          clock: nowTime,
+          footer: `${BRAND.bot} • ${BRAND.dev}`,
+        })
+      } catch (e) {
+        log('Status card gagal dibuat:', e.message)
+      }
+
+      const dashUrl = getPortalUrl('', { tab: 'dash' })
+      const buttons = [
+        ...(dashUrl ? [ctaUrl('🌐 Buka Dashboard', dashUrl)] : []),
+        quickReply('🔄 Refresh', `${c.prefix}botinfo`),
+        quickReply('🏓 Ping', `${c.prefix}ping`),
+        quickReply('📋 Menu', `${c.prefix}menu`),
+      ]
+
+      if (cardBuf) {
+        const sent = await sendFlow(c, {
+          image: cardBuf,
+          text: caption,
+          footer: config.bot.footer,
+          buttons,
+        })
+        if (!sent) await c.send({ image: cardBuf, caption })
+        return
+      }
+
       await c.reply(
         `🤖 *${config.bot.name}* v${config.bot.version}\n👨‍💻 開発者: ${config.bot.developer} <> ${config.bot.developerLink}\n\n` +
           `⏱️ Aktif: ${runtime(process.uptime())}\n` +
           `🕒 Waktu: ${clock()}\n` +
           `🔑 Prefix: ${c.prefixes.join(' ')}\n` +
-          `🌐 Mode: ${modeLabel(c)}\n` +
-          `📦 Fitur: ${allPlugins().length}\n` +
+          `🌐 Mode: ${modeText}\n` +
+          `📦 Fitur: ${pluginCount}\n` +
           `🧠 Memori bot: ${fmtBytes(mem.rss)}\n` +
-          `🖥️ Server: ${os.type()} ${os.arch()} | RAM ${fmtBytes(os.freemem())} / ${fmtBytes(os.totalmem())}\n` +
+          `🖥️ Server: ${os.type()} ${os.arch()} | RAM ${fmtBytes(usedRam)} / ${fmtBytes(totalRam)}\n` +
           `⚙️ Node: ${process.version}`,
       )
     },
@@ -384,9 +391,13 @@ export default [
     desc: 'Cek kecepatan respon',
     async run(c) {
       const t = Date.now()
-      const sent = await c.reply('🏓 Mengukur...')
+      const sent = await c.reply('🏓 Mengukur kecepatan...')
       const ms = Date.now() - t
-      await c.sock.sendMessage(c.jid, { text: `🏓 Pong! *${ms} ms*`, edit: sent.key })
+      const rss = fmtBytes(process.memoryUsage().rss)
+      await c.sock.sendMessage(
+        c.jid,
+        { text: `🏓 *Pong!* *${ms} ms*\n⏱️ Uptime: *${runtime(process.uptime())}* • 🧠 RAM: *${rss}*`, edit: sent.key },
+      )
     },
   },
 
