@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FATX BOT • Web Portal &amp; Games</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#070a12;--card:#0c111c;--panel:#0f1624;--border:#1e293b;
+  --accent:#10b981;--accent2:#38bdf8;--text:#f8fafc;--muted:#94a3b8;--dim:#64748b;
+}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#131b31,var(--bg) 65%);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+.app{max-width:520px;margin:0 auto;padding:14px 14px 86px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:22px;padding:14px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.banner{position:relative;height:170px;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:linear-gradient(135deg,#1e1b4b,#0f172a 60%,#064e3b)}
+.banner img{width:100%;height:100%;object-fit:cover;display:block}
+.banner .badge{position:absolute;top:10px;right:10px;background:rgba(6,24,20,.86);border:1px solid rgba(16,185,129,.45);color:#34d399;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;backdrop-filter:blur(8px)}
+.dot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981}
+.title-row{margin:14px 2px 12px}
+.title-row h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.3px}
+.title-row p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;background:var(--panel);padding:5px;border-radius:14px;border:1px solid var(--border)}
+.tab{border:0;background:transparent;color:var(--muted);padding:10px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
+.tab.active{background:linear-gradient(135deg,#10b981,#059669);color:#042f2e;box-shadow:0 6px 18px rgba(16,185,129,.25)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px}
+.stat .k{font-size:10px;font-weight:700;color:var(--dim);letter-spacing:1.2px;text-transform:uppercase}
+.stat .v{margin-top:5px;font-size:16px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clock-box{margin-top:10px;background:#06201c;border:1px solid rgba(16,185,129,.45);border-radius:14px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between}
+.clock-left{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:800;color:#34d399;font-variant-numeric:tabular-nums}
+.clock-right{font-size:12px;color:var(--muted);font-weight:600}
+.section-title{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:1.2px;text-transform:uppercase;margin:14px 2px 10px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.game-card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px;cursor:pointer;text-align:left;color:var(--text);transition:.16s;display:flex;flex-direction:column;gap:6px}
+.game-card:active,.game-card:hover{transform:translateY(-1px);border-color:#38bdf8;background:#131d31}
+.game-icon{font-size:26px;line-height:1}
+.game-name{font-size:15px;font-weight:800}
+.game-desc{font-size:12px;color:var(--muted);line-height:1.35}
+.game-tag{margin-top:auto;padding-top:4px;font-size:11px;font-weight:700;color:#34d399}
+.hidden{display:none!important}
+.player{position:fixed;inset:0;z-index:50;background:#050811;display:flex;flex-direction:column}
+.player-bar{height:52px;padding:0 12px;background:#0b1120;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.player-btn{border:1px solid var(--border);background:#141e33;color:var(--text);border-radius:10px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.player-title{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player iframe{flex:1;width:100%;height:100%;border:0;background:#080c1a}
+.footer{text-align:center;margin-top:14px;font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="card">
+    <div class="banner">
+      <img id="bannerImg" src="/assets/menu.jpg" alt="FATX Banner" onerror="this.style.display='none'">
+      <div class="badge"><span class="dot"></span><span id="statusBadge">ONLINE</span></div>
+    </div>
+    <div class="title-row">
+      <h1 id="botName">FATX BOT.</h1>
+      <p id="botSub">Browser langsung di WhatsApp • Tap &amp; mainkan game secara real-time</p>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" id="tabGames" onclick="switchTab('games')">🎮 Games (Tap Layar)</button>
+      <button class="tab" id="tabDash" onclick="switchTab('dash')">📊 Dashboard</button>
+    </div>
+
+    <div id="viewGames">
+      <div class="section-title">Pilih Game • Langsung Main</div>
+      <div class="games" id="gameGrid"></div>
+    </div>
+
+    <div id="viewDash" class="hidden">
+      <div class="grid">
+        <div class="stat"><div class="k">STATUS</div><div class="v" id="stStatus">AKTIF</div></div>
+        <div class="stat"><div class="k">MODE</div><div class="v" id="stMode">Global</div></div>
+        <div class="stat"><div class="k">TOTAL FITUR</div><div class="v" id="stFitur">-</div></div>
+        <div class="stat"><div class="k">RUNTIME</div><div class="v" id="stUptime">-</div></div>
+        <div class="stat"><div class="k">RAM BOT</div><div class="v" id="stRamBot">-</div></div>
+        <div class="stat"><div class="k">RAM SERVER</div><div class="v" id="stRamSrv">-</div></div>
+      </div>
+      <div class="clock-box">
+        <div class="clock-left"><span class="dot"></span><span id="clock">--:--:--</span></div>
+        <div class="clock-right" id="dateStr">-</div>
+      </div>
+      <div class="section-title">Info Sistem</div>
+      <div class="grid">
+        <div class="stat"><div class="k">NODE.JS</div><div class="v" id="stNode">-</div></div>
+        <div class="stat"><div class="k">SESI GAME</div><div class="v" id="stSessions">0</div></div>
+      </div>
+    </div>
+
+    <div class="footer" id="footerText">FATX BOT • Interactive Web Portal</div>
+  </div>
+</div>
+
+<div class="player hidden" id="player">
+  <div class="player-bar">
+    <button class="player-btn" onclick="closeGame()">← Kembali</button>
+    <div class="player-title" id="playerTitle">Game</div>
+    <button class="player-btn" onclick="reloadGame()">↻ Ulang</button>
+  </div>
+  <iframe id="gameFrame" allow="fullscreen"></iframe>
+</div>
+
+<script>
+const GAMES = [
+  { id: 'flappy', file: 'flappy.html', icon: '🐦', name: 'Flappy Bird', desc: 'Ketuk layar langsung untuk terbang melewati pipa', tag: 'Real-time Tap' },
+  { id: 'chess', file: 'chess.html', icon: '♟️', name: 'Catur', desc: 'Ketuk bidak & petak, lawan AI atau 2 pemain', tag: 'Papan Sentuh' },
+  { id: 'snake', file: 'snake.html', icon: '🐍', name: 'Snake', desc: 'Swipe atau tombol sentuh untuk kendalikan ular', tag: 'Arcade 60fps' },
+  { id: '2048', file: '2048.html', icon: '🔢', name: '2048', desc: 'Geser layar untuk gabungkan angka ke 2048', tag: 'Swipe Puzzle' },
+  { id: 'tictactoe', file: 'tictactoe.html', icon: '⭕', name: 'Tic Tac Toe', desc: 'Ketuk kotak langsung lawan AI atau teman', tag: 'Quick Tap' },
+  { id: 'memory', file: 'memory.html', icon: '🃏', name: 'Memory Cards', desc: 'Ketuk kartu untuk membuka & cocokkan pasangan', tag: 'Asah Otak' },
+  { id: 'breakout', file: 'breakout.html', icon: '🧱', name: 'Breakout', desc: 'Geser dayung dengan jari untuk pecahkan bata', tag: 'Touch Action' },
+];
+
+const isSub = location.pathname.includes('/web');
+const gameUrl = (file) => (isSub ? '../games/' + file : '/games/' + file);
+if (isSub) document.getElementById('bannerImg').src = '../assets/menu.jpg';
+
+const grid = document.getElementById('gameGrid');
+GAMES.forEach((g) => {
+  const btn = document.createElement('button');
+  btn.className = 'game-card';
+  btn.innerHTML = `<div class="game-icon">${g.icon}</div><div class="game-name">${g.name}</div><div class="game-desc">${g.desc}</div><div class="game-tag">▶ ${g.tag}</div>`;
+  btn.onclick = () => openGame(g.id);
+  grid.appendChild(btn);
+});
+
+function switchTab(t) {
+  document.getElementById('tabGames').classList.toggle('active', t === 'games');
+  document.getElementById('tabDash').classList.toggle('active', t === 'dash');
+  document.getElementById('viewGames').classList.toggle('hidden', t !== 'games');
+  document.getElementById('viewDash').classList.toggle('hidden', t !== 'dash');
+}
+
+function openGame(id) {
+  const g = GAMES.find((x) => x.id === id) || GAMES[0];
+  document.getElementById('playerTitle').textContent = `${g.icon} ${g.name}`;
+  document.getElementById('gameFrame').src = gameUrl(g.file);
+  document.getElementById('player').classList.remove('hidden');
+  history.replaceState(null, '', '?game=' + g.id);
+}
+
+function closeGame() {
+  document.getElementById('player').classList.add('hidden');
+  document.getElementById('gameFrame').src = 'about:blank';
+  history.replaceState(null, '', location.pathname);
+}
+
+function reloadGame() {
+  const f = document.getElementById('gameFrame');
+  f.src = f.src;
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/\./g, ':');
+  document.getElementById('dateStr').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+async function fetchStatus() {
+  try {
+    const res = await fetch('/api/status');
+    if (!res.ok) return;
+    const d = await res.json();
+    if (d.botName) document.getElementById('botName').textContent = d.botName + '.';
+    document.getElementById('statusBadge').textContent = d.connected ? 'CONNECTED' : 'ONLINE';
+    document.getElementById('stStatus').textContent = d.connected ? 'Terhubung' : 'Siaga';
+    document.getElementById('stMode').textContent = d.mode || 'Global';
+    document.getElementById('stFitur').textContent = `${d.totalPlugins || '-'} fitur`;
+    document.getElementById('stUptime').textContent = d.uptime || '-';
+    document.getElementById('stRamBot').textContent = d.ramBot || '-';
+    document.getElementById('stRamSrv').textContent = d.ramServer || '-';
+    document.getElementById('stNode').textContent = d.node || '-';
+    document.getElementById('stSessions').textContent = String(d.gameSessions ?? 0);
+    if (d.footer) document.getElementById('footerText').textContent = d.footer;
+  } catch {}
+}
+fetchStatus();
+setInterval(fetchStatus, 10000);
+
+const params = new URLSearchParams(location.search);
+const gParam = params.get('game');
+const tabParam = params.get('tab');
+if (tabParam === 'dash') switchTab('dash');
+if (gParam) openGame(gParam);
+</script>
+</body>
+</html>

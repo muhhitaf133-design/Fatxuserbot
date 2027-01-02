@@ -36,6 +36,7 @@ import { clearMainSession, resumeSavedJadibots } from './lib/jadibot.js'
 import { startTelegramBot } from './lib/telegram.js'
 import { startDailyReportScheduler } from './lib/dailyReport.js'
 import { autoRestoreMissingFromGitHub, startGithubBackupScheduler } from './lib/githubBackup.js'
+import { setPortalConnectionChecker, startWebPortal } from './lib/webPortal.js'
 
 const ask = (q) =>
   new Promise((resolve) => {
@@ -220,6 +221,8 @@ await ensureTools()
 await autoRestoreMissingFromGitHub()
 const total = await loadPlugins()
 log(`🔌 ${total} fitur dimuat`)
+setPortalConnectionChecker(() => Boolean(activeSock?.user))
+startWebPortal()
 startTelegramBot()
 startGithubBackupScheduler()
 startDailyReportScheduler()

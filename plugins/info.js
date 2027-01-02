@@ -9,6 +9,7 @@ import { BRAND } from '../lib/brand.js'
 import { fmtCoin, getAccount } from '../lib/economy.js'
 import { boldFont, clock, fmtBytes, greeting, log, runtime, smallCaps } from '../lib/utils.js'
 import { generateWAMessageFromContent, proto } from '../lib/wa.js'
+import { getPortalUrl } from '../lib/webPortal.js'
 
 const ICON = {
   Info: 'ℹ️', 'Mata Uang': '🪙', Jadibot: '🤖', Downloader: '📥', Musik: '🎵', Sticker: '🎨', Media: '🎞️', AI: '🤖', Jualan: '🛒',
@@ -105,7 +106,7 @@ const numberedMenus = () =>
 
 const modeLabel = (c) => ((c?.settings?.get?.('mode') ?? config.mode) === 'pribadi' ? 'Pribadi' : 'Global')
 
-async function sendMenuFlow(c, { text, footer, title, sections }) {
+async function sendMenuFlow(c, { text, footer, title, sections, extraButtons = [] }) {
   const sock = c.sock
   if (!sock?.relayMessage || !generateWAMessageFromContent || !proto?.Message?.InteractiveMessage) return false
   try {
@@ -125,6 +126,7 @@ async function sendMenuFlow(c, { text, footer, title, sections }) {
                     name: 'single_select',
                     buttonParamsJson: JSON.stringify({ title, sections }),
                   },
+                  ...extraButtons,
                 ],
               }),
               contextInfo: c.m
@@ -242,11 +244,17 @@ export default [
         id: `${c.prefix}menu${i + 1}`,
       }))
 
+      const dashUrl = getPortalUrl('', { tab: 'dash' })
+      const extraButtons = dashUrl
+        ? [{ name: 'cta_url', buttonParamsJson: JSON.stringify({ display_text: '🌐 BUKA WEB PORTAL', url: dashUrl, merchant_url: dashUrl }) }]
+        : []
+
       const flowSent = await sendMenuFlow(c, {
-        text: `📁 *Pilih kategori, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}*`,
+        text: `📁 *Pilih kategori, atau ketik ${c.prefix}menu1 – ${c.prefix}menu${cats.length}*` + (dashUrl ? `\n🌐 *Web Portal:* ${dashUrl}` : ''),
         footer: `${BRAND.bot} BOT • Premium WhatsApp Experience`,
         title: "✦ BUKA MENU",
         sections: [{ title: `Kategori Menu (${cats.length})`, rows: menuRows }],
+        extraButtons,
       })
 
       if (!flowSent) {

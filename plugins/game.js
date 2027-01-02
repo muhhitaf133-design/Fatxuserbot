@@ -13,6 +13,7 @@ import { render, rendererStatus, closeBrowser } from '../lib/games/renderer.js'
 import { getCachedPn, isLidJid, resolveToPn } from '../lib/phone.js'
 import { num } from '../lib/utils.js'
 import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from '../lib/wa.js'
+import { getPortalInfo, getPortalUrl, setPortalUrl } from '../lib/webPortal.js'
 
 const htmlDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'games')
 const G = { category: 'Game' }
@@ -83,6 +84,11 @@ const singleSelect = (title, sections) => ({
   buttonParamsJson: JSON.stringify({ title, sections }),
 })
 
+const ctaUrl = (display_text, url) => ({
+  name: 'cta_url',
+  buttonParamsJson: JSON.stringify({ display_text, url, merchant_url: url }),
+})
+
 const sqName = (i) => 'abcdefgh'[i & 7] + (8 - (i >> 3))
 const CHESS_PIECE = { P: 'Pion', N: 'Kuda', B: 'Gajah', R: 'Benteng', Q: 'Menteri', K: 'Raja' }
 
@@ -115,11 +121,14 @@ function chessMoveSections(s, prefix) {
 
 function gameFlowButtons(s, prefix) {
   const id = s.def.id
+  const webLink = getPortalUrl(id)
+  const webBtn = webLink ? [ctaUrl('🌐 Main Langsung (Tap Layar)', webLink)] : []
   if (s.game.isOver()) {
-    return [quickReply('🔁 Main Lagi', `${prefix}greset`), quickReply('🛑 Selesai', `${prefix}gstop`)]
+    return [...webBtn, quickReply('🔁 Main Lagi', `${prefix}greset`), quickReply('🛑 Selesai', `${prefix}gstop`)]
   }
   if (id === 'snake') {
     return [
+      ...webBtn,
       quickReply('⬆️ Atas', `${prefix}atas`),
       quickReply('⬇️ Bawah', `${prefix}bawah`),
       quickReply('⬅️ Kiri', `${prefix}kiri`),
@@ -129,6 +138,7 @@ function gameFlowButtons(s, prefix) {
   }
   if (id === '2048') {
     return [
+      ...webBtn,
       quickReply('⬆️ Atas', `${prefix}atas`),
       quickReply('⬇️ Bawah', `${prefix}bawah`),
       quickReply('⬅️ Kiri', `${prefix}kiri`),
@@ -138,6 +148,7 @@ function gameFlowButtons(s, prefix) {
   }
   if (id === 'flappy') {
     return [
+      ...webBtn,
       quickReply('🐦 Flap', `${prefix}flap f`),
       quickReply('🐦 Flap 2x', `${prefix}flap ff`),
       quickReply('⬇️ Jatuh', `${prefix}flap .`),
@@ -147,6 +158,7 @@ function gameFlowButtons(s, prefix) {
   }
   if (id === 'breakout') {
     return [
+      ...webBtn,
       quickReply('🚀 Luncur', `${prefix}luncur`),
       quickReply('⬅️ Kiri', `${prefix}kiri`),
       quickReply('➡️ Kanan', `${prefix}kanan`),
@@ -162,6 +174,7 @@ function gameFlowButtons(s, prefix) {
       id: `${prefix}mv ${n}`,
     }))
     return [
+      ...webBtn,
       ...(rows.length ? [singleSelect('🎯 ✦ PILIH KOTAK', [{ title: 'Kotak Kosong', rows }])] : []),
       quickReply('🔁 Reset', `${prefix}greset`),
       quickReply('🛑 Stop', `${prefix}gstop`),
@@ -175,6 +188,7 @@ function gameFlowButtons(s, prefix) {
       id: `${prefix}buka ${n}`,
     }))
     return [
+      ...webBtn,
       ...(rows.length ? [singleSelect('🃏 ✦ BUKA KARTU', [{ title: 'Kartu Tertutup', rows }])] : []),
       quickReply('🔁 Reset', `${prefix}greset`),
       quickReply('🛑 Stop', `${prefix}gstop`),
@@ -183,6 +197,7 @@ function gameFlowButtons(s, prefix) {
   if (id === 'chess') {
     const sections = chessMoveSections(s, prefix)
     return [
+      ...webBtn,
       ...(sections.length ? [singleSelect('♟️ ✦ PILIH LANGKAH', sections)] : []),
       quickReply('↩️ Undo', `${prefix}undo`),
       quickReply('🔄 Putar', `${prefix}g putar`),
@@ -191,6 +206,7 @@ function gameFlowButtons(s, prefix) {
     ]
   }
   return [
+    ...webBtn,
     quickReply('↩️ Undo', `${prefix}undo`),
     quickReply('🔁 Reset', `${prefix}greset`),
     quickReply('🛑 Stop', `${prefix}gstop`),
@@ -401,12 +417,17 @@ export default [
         description: `${GAMES[id].desc} (${c.prefix}${GAMES[id].cmds[0]})`,
         id: `${c.prefix}${GAMES[id].cmds[0]}`,
       }))
+      const portalUrl = getPortalUrl()
+      const buttons = [
+        ...(portalUrl ? [ctaUrl('🌐 Main di Browser (Tap Layar)', portalUrl)] : []),
+        singleSelect('🎮 Pilih Game', [{ title: 'Daftar Game FATX', rows: menuRows }]),
+      ]
       const sent = await sendFlow(c, {
-        text: body,
+        text: body + (portalUrl ? `\n\n🌐 *Main Real-Time (Tap Layar):* ${portalUrl}` : ''),
         footer: 'Ketuk tombol di bawah untuk memilih game',
-        buttons: [singleSelect('🎮 Pilih Game', [{ title: 'Daftar Game FATX', rows: menuRows }])],
+        buttons,
       })
-      if (!sent) return c.reply(body)
+      if (!sent) return c.reply(body + (portalUrl ? `\n\n🌐 Main di Browser: ${portalUrl}` : ''))
     },
   },
   ...startCmds,
@@ -535,6 +556,61 @@ export default [
       code = code.replace(/^```(?:html)?\s*\n?|```$/gi, '').trim()
       if (!/<html|<!doctype/i.test(code)) code = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FATX</title></head><body>${code}</body></html>`
       await c.send({ document: Buffer.from(code, 'utf8'), mimetype: 'text/html', fileName: 'FATX-page.html', caption: '🌐 File HTML siap. Buka dengan browser.' })
+    },
+  },
+  {
+    cmd: ['portal', 'webgame', 'webapp'],
+    ...G,
+    desc: 'Buka Web Portal (Dashboard + semua game tap-layar real-time)',
+    usage: '[nama game]',
+    async run(c) {
+      const id = byName(c.text.trim().split(/\s+/)[0])
+      const info = getPortalInfo()
+      const url = getPortalUrl(id || '')
+      if (!url) {
+        return c.reply(
+          `🌐 *WEB PORTAL FATX*\n\n` +
+            `Server Web Portal ${info.listening ? `sudah aktif di *port ${info.port}*` : 'siap dijalankan'}.\n` +
+            `Agar bisa dibuka langsung dari WhatsApp, owner perlu mengatur alamat publiknya sekali dengan:\n` +
+            `*${c.prefix}setweburl http://IP_PANEL:${info.port || 2229}*\n` +
+            `_(atau domain HTTPS/Vercel Anda)_`,
+        )
+      }
+      const title = id ? `🎮 Main ${GAMES[id].title} (Tap Layar)` : '🌐 Buka Web Portal & Games'
+      const text = id
+        ? `🎮 *${GAMES[id].title} — Mode Tap Layar (60fps)*\nKetuk tombol di bawah untuk langsung bermain di browser WhatsApp:\n${url}`
+        : `🌐 *FATX WEB PORTAL (Dashboard & 7 Games)*\nKetuk tombol di bawah untuk membuka Dashboard & bermain Flappy Bird, Catur, Snake, 2048 langsung dengan sentuh layar:\n${url}`
+      const sent = await sendFlow(c, {
+        text,
+        footer: 'FATX In-App Web Portal',
+        buttons: [ctaUrl(title, url)],
+      })
+      if (!sent) return c.reply(text)
+    },
+  },
+  {
+    cmd: ['setweburl', 'setportal'],
+    category: 'Owner',
+    owner: true,
+    mainOnly: true,
+    desc: 'Owner: atur URL publik Web Portal untuk tombol browser di WhatsApp',
+    usage: '<url | off>',
+    async run(c) {
+      const arg = c.text.trim()
+      if (!arg) {
+        const info = getPortalInfo()
+        return c.reply(
+          `URL Portal saat ini: ${info.url || '(belum diatur)'}\n` +
+            `Port lokal aktif: ${info.port || '-'}\n\n` +
+            `Contoh: *${c.prefix}setweburl http://IP_PANEL:${info.port || 2229}* atau *${c.prefix}setweburl off*`,
+        )
+      }
+      if (/^(off|hapus|reset|none)$/i.test(arg)) {
+        setPortalUrl('')
+        return c.reply('✅ URL Web Portal dihapus.')
+      }
+      const saved = setPortalUrl(arg)
+      return c.reply(`✅ URL Web Portal disimpan:\n${saved}\n\nTombol *🌐 Main Langsung* sekarang aktif di *${c.prefix}menu* dan semua *${c.prefix}game*!`)
     },
   },
 ]
