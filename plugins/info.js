@@ -22,7 +22,7 @@ const ONE_PB_BYTES = 1125899906842624 // 1 PB = 1024 TB (visual pada kartu dokum
 
 function buildMenuPdf(summaryLines) {
   const escPdf = (s) => String(s).replace(/[^\x20-\x7e]/g, ' ').replace(/[()\\]/g, '\\$&')
-  const stream = `BT /F1 12 Tf 40 760 Td (${escPdf('FATX BOT MENU')}) Tj 0 -20 Td (${escPdf(`Developer: ${config.bot.developer} <> ${config.bot.developerLink}`)}) Tj 0 -20 Td (${escPdf(summaryLines)}) Tj ET`
+  const stream = `BT /F1 12 Tf 40 760 Td (${escPdf('FATXUSERBOT MENU')}) Tj 0 -20 Td (${escPdf(`Developer: ${config.bot.developer} <> ${config.bot.developerLink}`)}) Tj 0 -20 Td (${escPdf(summaryLines)}) Tj ET`
   const objs = [
     '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
     '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
@@ -317,7 +317,7 @@ export default [
       const execMs = `${Math.max(1, Date.now() - t0)} ms`
 
       const caption =
-        `📊 *${BRAND.bot} STATUS* • v${config.bot.version}\n` +
+        `📊 *Fatxuserbot Status* • v${config.bot.version}\n` +
         `⏱️ Uptime: *${runtime(process.uptime())}* • 🌐 Mode: *${modeText}*\n` +
         `📦 Fitur: *${pluginCount}* • 👥 User: *${regCount}* • 🎮 Game: *${gameSessions.count()}*\n` +
         `🧠 RAM Bot: *${fmtBytes(mem.rss)}* • Server: *${fmtBytes(usedRam)} / ${fmtBytes(totalRam)}*`
@@ -325,8 +325,8 @@ export default [
       let cardBuf = null
       try {
         cardBuf = await buildStatusCard({
-          brand: BRAND.bot,
-          title: `${BRAND.bot} Status`,
+          brand: 'FATXUSERBOT',
+          title: 'Fatxuserbot Status',
           prefix: c.prefixes.join(' '),
           features: `${pluginCount} plugin`,
           users: String(regCount),
