@@ -532,12 +532,38 @@ const plugins = [
       await c.react('⏳')
       try {
         const beforePkg = fs.existsSync('package.json') ? fs.readFileSync('package.json', 'utf8') : ''
-        const { stdout, stderr } = await runExec('git', ['pull', '--ff-only'], { timeout: 60000 })
-        const out = String(stdout || stderr || '').trim()
-        if (/already up to date/i.test(out)) {
-          await c.react('✅')
-          return c.reply('✅ Bot sudah versi terbaru (*Already up to date*).')
+        let summary = ''
+
+        if (fs.existsSync('.git')) {
+          const { stdout, stderr } = await runExec('git', ['pull', '--ff-only'], { timeout: 60000 })
+          summary = String(stdout || stderr || '').trim()
+          if (/already up to date/i.test(summary)) {
+            await c.react('✅')
+            return c.reply('✅ Bot sudah versi terbaru (*Already up to date*).')
+          }
+        } else {
+          const { unzip } = await import('../lib/deploy.js')
+          const res = await fetch('https://codeload.github.com/muhhitaf133-design/Fatxuserbot/zip/refs/heads/main', {
+            signal: AbortSignal.timeout(60000),
+          })
+          if (!res.ok) throw new Error(`HTTP ${res.status} saat mengunduh ZIP GitHub`)
+          const buf = Buffer.from(await res.arrayBuffer())
+          let files = unzip(buf)
+          while (files.length && files.every((f) => f.path.includes('/') && f.path.split('/')[0] === files[0].path.split('/')[0])) {
+            files = files.map((f) => ({ ...f, path: f.path.slice(f.path.indexOf('/') + 1) }))
+          }
+          let written = 0
+          for (const f of files) {
+            if (!f.path || f.path.startsWith('session/') || f.path.startsWith('data/') || f.path === 'config.js') continue
+            const target = path.resolve(f.path)
+            if (!target.startsWith(process.cwd())) continue
+            fs.mkdirSync(path.dirname(target), { recursive: true })
+            fs.writeFileSync(target, f.data)
+            written++
+          }
+          summary = `Diperbarui dari GitHub ZIP (${written} file, config.js/session/data aman).`
         }
+
         const afterPkg = fs.existsSync('package.json') ? fs.readFileSync('package.json', 'utf8') : ''
         let npmNote = ''
         if (beforePkg !== afterPkg) {
@@ -546,7 +572,7 @@ const plugins = [
           npmNote = '\n📦 Dependensi diperbarui.'
         }
         await c.react('✅')
-        await c.reply(`✅ *Update berhasil ditarik!*\n\`\`\`\n${out.slice(0, 700)}\n\`\`\`${npmNote}\n\n♻️ Memulai ulang bot...`)
+        await c.reply(`✅ *Update berhasil ditarik!*\n\`\`\`\n${summary.slice(0, 700)}\n\`\`\`${npmNote}\n\n♻️ Memulai ulang bot...`)
         setTimeout(() => process.exit(2), 1200)
       } catch (e) {
         await c.react('❌')
